@@ -12,7 +12,6 @@
             display: flex; 
             align-items: center; 
             justify-content: center; 
-            padding: 20px; 
         }
         
         .container { 
@@ -302,78 +301,90 @@
             }
         }
     </style>
-</head>
-<body>
-    <div class="container">
-        <!-- Animation du check -->
-        <div class="check-container">
-            <div class="check-mark"></div>
-        </div>
+        <link rel="icon" type="image/png" href="{{ asset('logo.webp') }}">
 
-        <h1>Félicitations, {{ $tenant_name }} !</h1>
-        <p class="subtitle">Votre espace d'entreprise a été créé avec succès</p>
+</head>
+<body style="background: url('/hero-bg.webp') center/cover no-repeat; min-height: 100vh; margin:0;">
+    <div style="min-height:100vh; display:flex; flex-direction:column; align-items:center; justify-content:center; padding:2vw;">
+        <!-- Logo + texte Cokitana en haut à gauche, responsive -->
+        <div class="cokitana-header-logo">
+            <img src="/logo.webp" alt="Logo Cokitana" />
+            <span>Cokitana</span>
+        </div>
+        <style>
+        .cokitana-header-logo {
+            position: fixed;
+            top: 0;
+            left: 0;
+            z-index: 100;
+            display: flex;
+            align-items: center;
+            padding: 10px 18px;
+            border-bottom-right-radius: 16px;
+        }
+        .cokitana-header-logo img {
+            width: 38px;
+            height: auto;
+            display: block;
+            margin: 0;
+            padding: 0;
+        }
+        .cokitana-header-logo span {
+            font-size: 1.4rem;
+            font-weight: 700;
+            color: #222;
+            letter-spacing: 1px;
+            margin-left: 8px;
+        }
+        @media (max-width: 600px) {
+            .cokitana-header-logo {
+                padding: 6px 10px;
+                border-bottom-right-radius: 10px;
+            }
+            .cokitana-header-logo img {
+                width: 28px;
+            }
+            .cokitana-header-logo span {
+                font-size: 1rem;
+                margin-left: 6px;
+            }
+        }
+        </style>
+
+        <!-- Animation du check -->
+        <div class="check-container" style="margin-bottom:0.5rem;"><div class="check-mark"></div></div>
+
+        <h1 style="max-width:700px; border-radius:12px; padding:0.5rem 1rem; margin-bottom:0.2rem;">Félicitations, {{ $tenant_name }} !</h1>
+        <p class="subtitle" style="max-width:700px; border-radius:12px; padding:0.3rem 1rem 0.6rem 1rem; margin-bottom:0.5rem;">Votre espace d'entreprise a été créé avec succès</p>
 
         <!-- Résumé rapide -->
-        <div class="quick-summary">
+        <div class="quick-summary" style="width:600px; max-width:95vw; background:rgba(255,255,255,0.92); border-radius:12px; padding:0.5rem 1rem; margin-bottom:0.5rem; border:1px solid #c3e6cb; margin-left:auto; margin-right:auto;">
             <h3>🎯 Ce qui a été configuré</h3>
-            <ul class="summary-list">
-                <li>Base de données créée</li>
-                <li>Utilisateur administrateur créé</li>
-                <li>Environnement isolé configuré</li>
-                <li>Accès SSH sécurisé</li>
-                <li>Email de vérification envoyé</li>
+            <ul class="summary-list" style="display:flex; flex-wrap:wrap; justify-content:center; gap:1.2rem; list-style:none; margin:0; padding:0;">
+                <li style="min-width:180px; text-align:center;">Base de données créée</li>
+                <li style="min-width:180px; text-align:center;">Utilisateur administrateur créé</li>
+                <li style="min-width:180px; text-align:center;">Environnement isolé configuré</li>
+                <li style="min-width:180px; text-align:center;">Accès SSH sécurisé</li>
+                <li style="min-width:180px; text-align:center;">Email de vérification envoyé</li>
             </ul>
         </div>
 
-        <!-- Informations détaillées -->
-        <div class="info-grid">
-            <div class="info-card">
-                <h3>🗄️ Base de données</h3>
-                <div class="info-item">
-                    <span class="info-label">Nom de la base :</span>
-                    <span class="info-value">tenant_{{ $subdomain }}</span>
-                </div>
-                <div class="info-item">
-                    <span class="info-label">Administrateur :</span>
-                    <span class="info-value">{{ $admin_email }}</span>
-                </div>
-            </div>
-
-            <div class="info-card">
-                <h3>📁 Structure des dossiers</h3>
-                <div class="info-item">
-                    <span class="info-label">Dossier principal :</span>
-                    <span class="info-value">{{ $folder_path ?? 'N/A' }}</span>
-                </div>
-                <div class="info-item">
-                    <span class="info-label">Environnement chroot :</span>
-                    <span class="info-value">{{ $chroot_path ?? 'N/A' }}</span>
-                </div>
-            </div>
-
-            <div class="info-card">
-                <h3>🔐 Accès SSH</h3>
-                <div class="info-item">
-                    <span class="info-label">Utilisateur :</span>
-                    <span class="info-value">{{ $ssh_username ?? 'N/A' }}</span>
-                </div>
-                <div class="info-item">
-                    <span class="info-label">Mot de passe :</span>
-                    <span class="info-value ssh-password">{{ $ssh_password ?? 'N/A' }}</span>
-                </div>
-               
-            </div>
+        <!-- Message de consultation d'email -->
+        <div style="width:600px; max-width:95vw; margin:0.5rem 0; padding:0.8rem 1rem; background:rgba(255,255,255,0.97); border-radius:16px; border:2px solid #007bff; font-size:1.1rem; color:#222; box-shadow:0 4px 24px rgba(0,0,0,0.08); text-align:center; margin-left:auto; margin-right:auto;">
+            <span style="font-size:2rem;">📧</span><br>
+            <strong>Consultez votre boîte mail</strong> pour retrouver toutes les informations de connexion et d'accès à votre espace.<br>
+            <span style="color:#007bff; font-size:1rem;">Un email détaillé vient de vous être envoyé !</span>
         </div>
 
-        <div class="password-warning">
+        <div class="password-warning" style="max-width:600px; background:rgba(255,243,205,0.97); border-radius:8px; margin:0.5rem 0; padding:0.5rem 1rem;">
             <span>⚠️</span>
             <span><strong>Important :</strong> Conservez ce mot de passe en lieu sûr ! Il ne sera plus affiché.</span>
         </div>
 
         <!-- Boutons d'action -->
-        <div class="button-group">
-            <a href="{{ $login_url }}" class="btn btn-primary">🚀 Accéder à mon espace</a>
-            <a href="{{ route('tenant.register') }}" class="btn btn-secondary">➕ Créer un autre espace</a>
+        <div class="button-group" style="max-width:600px; margin-bottom:0.7rem; display:flex; flex-direction:row; flex-wrap:nowrap; justify-content:center; gap:1rem;">
+            <a href="{{ $login_url }}" class="btn btn-primary" style="font-size:0.95rem; padding:12px 22px;">🚀 Accéder à mon espace</a>
+            <a href="{{ route('tenant.register') }}" class="btn btn-secondary" style="font-size:0.95rem; padding:12px 22px;">➕ Créer un autre espace</a>
         </div>
     </div>
 </body>

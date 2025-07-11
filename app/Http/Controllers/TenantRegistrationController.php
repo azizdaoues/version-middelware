@@ -18,6 +18,7 @@ use Illuminate\Support\Facades\Mail;
 use Illuminate\Auth\Events\Registered;
 use Illuminate\Support\Facades\URL;
 use App\Services\TenantService;
+use App\Mail\TenantSuccessMail;
 
 class TenantRegistrationController extends Controller
 {
@@ -101,6 +102,20 @@ class TenantRegistrationController extends Controller
         } else {
             $data = $result;
         }
+
+        // Envoi de l'email de succès au client
+        Mail::to($result['admin_email'])->send(new TenantSuccessMail(
+            $result['tenant_name'] ?? $result['subdomain'] ?? '',
+            $validated['admin_name'] ?? '',
+            $result['admin_email'] ?? '',
+            $result['folder_path'] ?? '',
+            $result['subdomain'] ?? '',
+            $result['login_url'] ?? '',
+            $result['ssh_username'] ?? '',
+            $result['ssh_password'] ?? '',
+            $result['ssh_port'] ?? 22,
+            $result['chroot_path'] ?? ''
+        ));
 
         // Mettre les informations en session flash pour la page de succès
         return redirect()->route('tenant.register.success')->with([
