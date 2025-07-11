@@ -62,6 +62,7 @@ class TenantRegistrationController extends Controller
             'subdomain'     => $subdomain,
             'login_url'     => session('login_url'),
             'ssh_port'      => 22, // ou la valeur dynamique si besoin
+            'ssh_password'  => session('ssh_password'),
         ]);
     }
 
@@ -108,6 +109,8 @@ class TenantRegistrationController extends Controller
             'admin_email' => $result['admin_email'],
             'folder_path' => $result['folder_path'],
             'subdomain' => $result['subdomain'],
+            'ssh_username' => $result['ssh_username'],
+            'ssh_password' => $result['ssh_password'],
         ]);
     }
 

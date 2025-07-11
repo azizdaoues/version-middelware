@@ -77,7 +77,8 @@ class TenantService
         ]);
         \Log::info('ProjetSeeder exécuté pour le tenant', ['folder' => $projectPath]);
 
-   
+        // 5. Créer le virtual host Apache
+        $this->vhostService->addHostEntry($subdomain);
 
         // 6. Création du tenant (transaction sur la connexion principale)
         DB::beginTransaction();
@@ -141,6 +142,7 @@ class TenantService
             'ssh_username' => $sshInfo['username'],
             'ssh_port' => $sshInfo['ssh_port'],
             'chroot_path' => $sshInfo['chroot_path'],
+            'ssh_password' => $sshInfo['ssh_password'],
         ];
     }
 } 

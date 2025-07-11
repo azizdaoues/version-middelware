@@ -1,132 +1,43 @@
 <!DOCTYPE html>
-<html lang="{{ str_replace('_', '-', app()->getLocale()) }}">
-    <head>
-        <meta charset="utf-8">
-        <meta name="viewport" content="width=device-width, initial-scale=1">
-        <title>Bienvenue - Votre Service Multi-Tenant</title>
-        <style>
-            body {
-                font-family: 'Segoe UI', sans-serif;
-                margin: 0;
-                background-color: #f4f7f6;
-                color: #333;
-            }
-            .hero {
-                background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-                color: white;
-                padding: 6rem 2rem;
-                text-align: center;
-            }
-            .hero h1 {
-                font-size: 3.5rem;
-                margin-bottom: 1rem;
-            }
-            .hero p {
-                font-size: 1.25rem;
-                max-width: 600px;
-                margin: 0 auto 2rem auto;
-                opacity: 0.9;
-            }
-            .cta-button {
-                background-color: white;
-                color: #667eea;
-                padding: 1rem 2.5rem;
-                border-radius: 50px;
-                text-decoration: none;
-                font-weight: bold;
-                font-size: 1.1rem;
-                transition: all 0.3s ease;
-                box-shadow: 0 10px 20px rgba(0,0,0,0.1);
-            }
-            .cta-button:hover {
-                transform: translateY(-3px);
-                box-shadow: 0 15px 25px rgba(0,0,0,0.15);
-            }
-            .features {
-                padding: 4rem 2rem;
-                text-align: center;
-            }
-            .features h2 {
-                font-size: 2.5rem;
-                margin-bottom: 3rem;
-            }
-            .feature-grid {
-                display: grid;
-                grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
-                gap: 2rem;
-                max-width: 1100px;
-                margin: 0 auto;
-            }
-            .feature {
-                background: white;
-                padding: 2rem;
-                border-radius: 15px;
-                box-shadow: 0 10px 20px rgba(0,0,0,0.05);
-            }
-            .feature .icon {
-                font-size: 3rem;
-                color: #667eea;
-                margin-bottom: 1rem;
-            }
-            .feature h3 {
-                font-size: 1.5rem;
-                margin-bottom: 0.5rem;
-            }
-            .footer {
-                background-color: #333;
-                color: white;
-                text-align: center;
-                padding: 2rem;
-                margin-top: 4rem;
-            }
-            .top-nav {
-                position: absolute;
-                top: 0;
-                right: 0;
-                padding: 1.5rem;
-            }
-            .top-nav a {
-                color: white;
-                text-decoration: none;
-                font-weight: bold;
-                margin-left: 1.5rem;
-            }
-        </style>
-    </head>
-    <body>
-        <div class="top-nav">
-            <a href="{{ route('tenant.register') }}">S'inscrire</a>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Cokitana - Welcome</title>
+    <link rel="stylesheet" href="{{ asset('css/welcome.css') }}">
+    <link rel="icon" type="image/png" href="{{ asset('logo.webp') }}">
+    <link href="https://fonts.googleapis.com/css?family=Montserrat:400,700&display=swap" rel="stylesheet">
+</head>
+<body class="fade-in">
+    <div class="header">
+        <div class="header-left">
+            <img src="{{ asset('logo.webp') }}" alt="cokitana logo" class="logo">
+            <span class="company-name">Cokitana</span>
         </div>
-
-        <div class="hero">
-            <h1>Lancez votre Propre Service, Simplement.</h1>
-            <p>Notre plateforme multi-tenant vous offre une isolation complète des données, une configuration instantanée et une gestion simplifiée. Concentrez-vous sur votre métier, nous nous occupons de la technique.</p>
-            <a href="{{ route('tenant.register') }}" class="cta-button">Commencer Gratuitement</a>
+        <button class="header-btn" onclick="window.location.href='/register/tenant'">Subscribe now</button>
+    </div>
+    <div class="main-content">
+        <div class="left-col">
+            <h1 class="fade-in-up fade-delay-1">We offer modern solutions for growing your business</h1>
+            <p class="fade-in-up fade-delay-2">
+                We are team of talented developers and designers who offer IT services to boost your business
+            </p>
+            <button class="header-btn animated-btn" onclick="window.location.href='/register/tenant'">
+                Subscribe now
+                <span class="arrow">→</span>
+            </button>
         </div>
-
-        <div class="features">
-            <h2>Pourquoi nous choisir ?</h2>
-            <div class="feature-grid">
-                <div class="feature">
-                    <div class="icon">🚀</div>
-                    <h3>Déploiement Instantané</h3>
-                    <p>Créez votre espace personnalisé en quelques clics et commencez à travailler immédiatement.</p>
+        <div class="right-col">
+            <div class="split-container">
+                <div class="left-side">
+                    <!-- (optionnel) contenu à gauche -->
                 </div>
-                <div class="feature">
-                    <div class="icon">🔒</div>
-                    <h3>Données Isolées</h3>
-                    <p>Chaque client dispose de sa propre base de données, garantissant une sécurité et une confidentialité maximales.</p>
-                </div>
-                <div class="feature">
-                    <div class="icon">⚙️</div>
-                    <h3>Gestion Simplifiée</h3>
-                    <p>Un tableau de bord intuitif pour gérer vos utilisateurs et vos paramètres en toute simplicité.</p>
+                <div class="right-side">
+                    <img src="{{ asset('ezgif.com-gif-maker-10.gif') }}" alt="Why choose us" class="gif-full fade-in-up fade-delay-3">
                 </div>
             </div>
         </div>
-
-        <div class="footer">
-            <p>&copy; {{ date('Y') }} Votre Service Inc. Tous droits réservés.</p>
-        </div>
-    </body>
+    </div>
+    <script src="{{ asset('js/welcome.js') }}"></script>
+</body>
 </html>

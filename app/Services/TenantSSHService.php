@@ -21,10 +21,16 @@ class TenantSSHService
             // 1. Créer l'utilisateur SSH
             $this->createSSHUserAccount($username);
             
-            // 2. Créer l'environnement chroot (structure système uniquement)
+            // 2. Générer un mot de passe SSH sécurisé
+            $sshPassword = $this->generateSecurePassword();
+            
+            // 3. Définir le mot de passe SSH
+            $this->setSSHPassword($username, $sshPassword);
+            
+            // 4. Créer l'environnement chroot (structure système uniquement)
             $this->createChrootEnvironment($username);
             
-            // 3. Configurer SSH pour l'utilisateur
+            // 5. Configurer SSH pour l'utilisateur
             $this->configureSSHForUser($username);
             
             Log::info('Utilisateur SSH et environnement chroot créés', [
@@ -36,7 +42,8 @@ class TenantSSHService
             return [
                 'username' => $username,
                 'chroot_path' => "/home/$username",
-                'ssh_port' => $this->getSSHPortForUser($username)
+                'ssh_port' => $this->getSSHPortForUser($username),
+                'ssh_password' => $sshPassword
             ];
             
         } catch (Exception $e) {
@@ -109,7 +116,7 @@ class TenantSSHService
     {
         $chrootPath = "/home/$username";
         $this->createChrootStructure($chrootPath);
-        $this->copySystemFiles($chrootPath);
+        $this->copySystemFiles($chrootPath, $username);
         $this->setChrootPermissions($chrootPath, $username);
     }
     
@@ -132,7 +139,7 @@ class TenantSSHService
     /**
      * Copier les fichiers système nécessaires
      */
-    private function copySystemFiles(string $chrootPath): void
+    private function copySystemFiles(string $chrootPath, string $username): void
     {
         // Copier les binaires essentiels pour SSH
         $binaries = ['bash', 'ls', 'cat', 'pwd', 'whoami', 'id', 'echo', 'clear', 'cd', 'mkdir', 'rm', 'cp', 'mv', 'nano', 'vim', 'less', 'more', 'grep', 'find', 'ps', 'top', 'htop'];
@@ -187,17 +194,40 @@ class TenantSSHService
             }
         }
         
-        // Créer un fichier .bashrc basique pour l'utilisateur
+        // Créer un fichier .bashrc personnalisé pour l'utilisateur
         $bashrc = "export PATH=/bin:/usr/bin:/usr/local/bin\n";
         $bashrc .= "export PS1='\\u@\\h:\\w\\$ '\n";
         $bashrc .= "export TERM=xterm\n";
         $bashrc .= "alias ll='ls -la'\n";
         $bashrc .= "alias la='ls -A'\n";
         $bashrc .= "alias l='ls -CF'\n";
+        $bashrc .= "alias cdproject='cd /home/$username/www.$username.localhost'\n";
+        $bashrc .= "echo 'Bienvenue dans votre environnement SSH !'\n";
+        $bashrc .= "echo 'Votre projet se trouve dans : /home/$username/www.$username.localhost'\n";
+        $bashrc .= "echo 'Utilisez \"cdproject\" pour y accéder directement'\n";
         
         file_put_contents('/tmp/bashrc', $bashrc);
         exec("sudo cp /tmp/bashrc $chrootPath/etc/bash.bashrc 2>&1");
         exec("sudo rm /tmp/bashrc 2>&1");
+        
+        // Créer un fichier .profile personnalisé pour l'utilisateur
+        $profile = "#!/bin/bash\n";
+        $profile .= "export PS1='\\u@\\h:\\w\\$ '\n";
+        $profile .= "export TERM=xterm\n";
+        $profile .= "export PATH=/bin:/usr/bin:/usr/local/bin\n";
+        $profile .= "alias ll='ls -la'\n";
+        $profile .= "alias la='ls -A'\n";
+        $profile .= "alias l='ls -CF'\n";
+        $profile .= "alias cdproject='cd /home/$username/www.$username.localhost'\n";
+        $profile .= "echo 'Bienvenue dans votre environnement SSH !'\n";
+        $profile .= "echo 'Votre projet se trouve dans : /home/$username/www.$username.localhost'\n";
+        $profile .= "echo 'Utilisez \"cdproject\" pour y accéder directement'\n";
+        
+        file_put_contents('/tmp/profile', $profile);
+        exec("sudo cp /tmp/profile $chrootPath/home/$username/.profile 2>&1");
+        exec("sudo chown $username:$username $chrootPath/home/$username/.profile 2>&1");
+        exec("sudo chmod 644 $chrootPath/home/$username/.profile 2>&1");
+        exec("sudo rm /tmp/profile 2>&1");
         
         // Copier le dynamic linker essentiel pour bash
         if (file_exists('/lib64/ld-linux-x86-64.so.2')) {
@@ -223,7 +253,72 @@ class TenantSSHService
         return $deps;
     }
     
-  
+    /**
+     * Générer un mot de passe SSH sécurisé
+     */
+    private function generateSecurePassword(): string
+    {
+        // Générer un mot de passe de 12 caractères avec majuscules, minuscules, chiffres et symboles
+        $uppercase = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+        $lowercase = 'abcdefghijklmnopqrstuvwxyz';
+        $numbers = '0123456789';
+        $symbols = '!@#$%^&*()_+-=[]{}|;:,.<>?';
+        
+        $password = '';
+        
+        // Assurer au moins un caractère de chaque type
+        $password .= $uppercase[random_int(0, strlen($uppercase) - 1)];
+        $password .= $lowercase[random_int(0, strlen($lowercase) - 1)];
+        $password .= $numbers[random_int(0, strlen($numbers) - 1)];
+        $password .= $symbols[random_int(0, strlen($symbols) - 1)];
+        
+        // Compléter avec des caractères aléatoires
+        $allChars = $uppercase . $lowercase . $numbers . $symbols;
+        for ($i = 4; $i < 12; $i++) {
+            $password .= $allChars[random_int(0, strlen($allChars) - 1)];
+        }
+        
+        // Mélanger les caractères
+        return str_shuffle($password);
+    }
+    
+    /**
+     * Définir le mot de passe SSH pour un utilisateur
+     */
+    private function setSSHPassword(string $username, string $password): void
+    {
+        // Échapper les caractères spéciaux dans le mot de passe
+        $escapedPassword = escapeshellarg($password);
+        
+        // Méthode 1: Utiliser chpasswd avec un fichier temporaire
+        $tempFile = '/tmp/password_' . uniqid();
+        file_put_contents($tempFile, "$username:$password");
+        $command = "sudo chpasswd < $tempFile";
+        exec($command, $output, $returnCode);
+        unlink($tempFile);
+        
+        if ($returnCode !== 0) {
+            // Méthode 2: Utiliser passwd en mode non-interactif
+            $command = "echo '$password' | sudo passwd --stdin $username 2>&1";
+            exec($command, $output, $returnCode);
+            
+            if ($returnCode !== 0) {
+                // Méthode 3: Utiliser openssl pour générer un hash et l'appliquer
+                $hashedPassword = crypt($password, '$6$' . bin2hex(random_bytes(16)));
+                $command = "sudo usermod -p '$hashedPassword' $username 2>&1";
+                exec($command, $output, $returnCode);
+                
+                if ($returnCode !== 0) {
+                    throw new Exception("Erreur lors de la définition du mot de passe SSH: " . implode("\n", $output));
+                }
+            }
+        }
+        
+        Log::info('Mot de passe SSH défini', [
+            'username' => $username,
+            'password_length' => strlen($password)
+        ]);
+    }
     
     /**
      * Configurer les permissions du chroot
@@ -274,7 +369,8 @@ class TenantSSHService
         $sshConfig .= "    X11Forwarding no\n";
         $sshConfig .= "    PasswordAuthentication yes\n";
         $sshConfig .= "    PermitTTY yes\n";
-        $sshConfig .= "    PermitUserEnvironment no\n\n";
+        $sshConfig .= "    PermitUserEnvironment yes\n";
+        $sshConfig .= "    SetEnv PS1='\\u@\\h:\\w\\$ '\n\n";
         file_put_contents('/tmp/ssh_config_addition', $sshConfig);
         exec("sudo cat /tmp/ssh_config_addition >> /etc/ssh/sshd_config 2>&1");
         exec("sudo rm /tmp/ssh_config_addition 2>&1");
