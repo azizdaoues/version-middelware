@@ -51,12 +51,16 @@ body {
 }
 .brand-header {
     text-align: center;
+
+
 }
 .logo-container {
     display: flex;
     align-items: center;
     justify-content: center;
     margin-bottom: 1rem;
+    padding-top:16px;
+
 }
 .logo {
     width: 50px;
@@ -387,8 +391,14 @@ body {
     .visual-section {
         flex: 1 1 100%;
         width: 100%;
+        padding: 1.5rem;
+    }
+    .form-section {
+        padding: 2.5rem 3rem;
     }
     .visual-section {
+        padding: 1.5rem;
+
         min-height: 300px;
     }
     .main-title {
@@ -397,10 +407,13 @@ body {
     .visual-title {
         font-size: 1.8rem;
     }
+    .form-container {
+        width: 80%;
+    }
 }
 @media (max-width: 768px) {
     .form-section {
-        padding: 1.5rem 1rem;
+        padding: 1rem 0rem;
     }
     .visual-section {
         min-height: 250px;
@@ -414,6 +427,9 @@ body {
     }
     .form-control {
         padding: 0.65rem 2.5rem 0.65rem 0.75rem;
+    }
+    .form-container {
+        width: 85%;
     }
 }
 .form-section {

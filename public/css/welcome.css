@@ -145,10 +145,16 @@ body {
         gap: 18px;
         padding: 24px 2vw 18px 2vw;
     }
+    .header > .header-btn {
+        display: none;
+    }
     .main-content {
         flex-direction: column;
         gap: 32px;
         padding: 0 2vw;
+        min-height: calc(100vh - 150px);
+        justify-content: center;
+        align-items: center;
     }
     .left-col, .right-col {
         max-width: 100vw;
@@ -156,6 +162,10 @@ body {
     }
     .left-col {
         align-items: center;
+        justify-content: center;
+        min-height: 300px;
+        display: flex;
+        flex-direction: column;
     }
     .main-title, .subtitle {
         text-align: center;
@@ -164,8 +174,12 @@ body {
     .hero-image {
         max-width: 100vw;
     }
-    .header-btn {
-        display: none;
+    .main-btn.animated-btn {
+        margin-top: 20px;
+        font-size: 1.1rem;
+        padding: 16px 32px;
+        align-self: center;
+        display: block !important;
     }
     .gif-responsive {
         width: 300px;
@@ -175,11 +189,51 @@ body {
     }
 }
 @media (max-width: 600px) {
+    .main-content {
+        padding: 0 4vw;
+        gap: 24px;
+        justify-content: center;
+        align-items: center;
+    }
+    .left-col {
+        min-height: 250px;
+        gap: 24px;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+    }
+    .main-title, h1 {
+        font-size: 32px;
+        line-height: 1.2;
+        text-align: center;
+    }
+    .main-btn.animated-btn {
+        font-size: 1rem;
+        padding: 14px 28px;
+        width: 100%;
+        max-width: 280px;
+        align-self: center;
+        margin: 0 auto;
+        display: block !important;
+    }
     .gif-responsive {
         width: 100%;
         height: auto;
         margin-top: 0;
         margin-right: 0;
+    }
+    .gif-full {
+        max-width: 95vw;
+        max-height: 300px;
+        width: auto;
+        height: auto;
+    }
+    .right-side {
+        min-height: 250px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
     }
 }
 .split-container {
@@ -213,12 +267,13 @@ body {
         min-height: 300px;
     }
     .gif-full {
-        max-height: 300px;
+        max-height: 350px;
+        max-width: 80vw;
     }
 }
 @media (max-width: 600px) {
     .gif-full {
-        max-height: 200px;
+        max-height: 300px;
     }
 }
 .main-flex-container {
@@ -246,7 +301,7 @@ body {
     max-width: 500px;
     min-width: 220px;
     height: auto;
-    max-height: 70vh;
+    max-height: 100%;
     object-fit: contain;
     display: block;
 }
@@ -268,7 +323,7 @@ body {
 @media (max-width: 600px) {
     .gif-full {
         max-width: 95vw;
-        max-height: 180px;
+        max-height: 360px;
     }
 }
 header, .main-content {

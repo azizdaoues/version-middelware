@@ -3,36 +3,69 @@
 <head>
     <title>Inscription Réussie ! - Laravel Multi-Tenant</title>
     <meta name="robots" content="noindex, nofollow">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <style>
-        * { margin: 0; padding: 0; box-sizing: border-box; }
+        * { 
+            margin: 0; 
+            padding: 0; 
+            box-sizing: border-box; 
+        }
+        
         body { 
             font-family: 'Segoe UI', sans-serif; 
-            background: #ffffff; 
+            background: url('/hero-bg.webp') center/cover no-repeat; 
             min-height: 100vh; 
             display: flex; 
             align-items: center; 
             justify-content: center; 
         }
         
-        .container { 
-            background: white; 
-            border-radius: 20px; 
-            box-shadow: 0 20px 40px rgba(0,0,0,0.1); 
-            max-width: 1400px; 
-            width: 100%; 
-            overflow: hidden; 
-            text-align: center; 
-            padding: 2rem; 
+        .main-container {
+            width: 100%;
+            max-width: 800px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+            padding: 10px;
             position: relative;
-            border: 1px solid #e9ecef;
+        }
+
+        /* Logo en haut à gauche */
+        .cokitana-header-logo {
+            position: fixed;
+            top: 0;
+            left: 0;
+            z-index: 100;
+            display: flex;
+            align-items: center;
+            padding: 15px 20px;
+            border-bottom-right-radius: 16px;
+            background: rgba(255, 255, 255, 0.9);
+            backdrop-filter: blur(10px);
+        }
+        
+        .cokitana-header-logo img {
+            width: 40px;
+            height: auto;
+            display: block;
+        }
+        
+        .cokitana-header-logo span {
+            font-size: 1.5rem;
+            font-weight: 700;
+            color: #222;
+            letter-spacing: 1px;
+            margin-left: 10px;
         }
 
         /* Animation du check */
         .check-container {
             position: relative;
-            width: 120px;
-            height: 120px;
-            margin: 0 auto 2rem;
+            width: 110px;
+            height: 110px;
+            margin-bottom: 20px;
             background: linear-gradient(135deg, #34D399, #10B981);
             border-radius: 50%;
             display: flex;
@@ -63,19 +96,32 @@
             100% { width: 60px; height: 30px; }
         }
 
+        /* Conteneur principal pour le contenu centré */
+        .content-container {
+            background: rgba(255, 255, 255, 0.95);
+            border-radius: 20px;
+            box-shadow: 0 20px 40px rgba(0,0,0,0.1);
+            padding: 23px 30px;
+            text-align: center;
+            border: 1px solid #e9ecef;
+            width: 100%;
+            max-width: 700px;
+            animation: fadeInUp 0.8s ease-out 0.5s both;
+        }
+
         h1 { 
             color: #333; 
             font-size: 2.5rem; 
-            margin-bottom: 1rem; 
+            margin-bottom: 15px; 
             font-weight: 600;
-            animation: fadeInUp 0.8s ease-out 0.5s both;
+            line-height: 1.2;
         }
 
         .subtitle {
             color: #666; 
-            font-size: 1.2rem; 
-            margin-bottom: 2rem;
-            animation: fadeInUp 0.8s ease-out 0.7s both;
+            font-size: 1.3rem; 
+            margin-bottom: 30px;
+            line-height: 1.4;
         }
 
         @keyframes fadeInUp {
@@ -83,171 +129,101 @@
             100% { opacity: 1; transform: translateY(0); }
         }
 
-        /* Sections d'informations */
-        .info-grid {
-            display: grid;
-            grid-template-columns: 1fr 1fr 1fr;
-            gap: 1.5rem;
-            margin: 2rem 0;
-            animation: fadeInUp 0.8s ease-out 0.9s both;
-        }
-
-        .info-card {
-            background: #f8f9fa;
-            border-radius: 12px;
-            padding: 1.2rem;
-            text-align: left;
-            border: 1px solid #dee2e6;
-            transition: transform 0.3s ease, box-shadow 0.3s ease;
-            min-height: 180px;
-        }
-
-        .info-card:hover {
-            transform: translateY(-2px);
-            box-shadow: 0 8px 20px rgba(0,0,0,0.1);
-        }
-
-        .info-card h3 {
-            color: #333;
-            font-size: 1rem;
-            margin-bottom: 0.8rem;
-            display: flex;
-            align-items: center;
-            gap: 0.5rem;
-        }
-
-        .info-card h3::before {
-            content: '';
-            width: 8px;
-            height: 8px;
-            background: #34D399;
-            border-radius: 50%;
-        }
-
-        .info-item {
-            margin-bottom: 0.6rem;
-            display: flex;
-            flex-direction: column;
-            gap: 0.2rem;
-        }
-
-        .info-label {
-            font-weight: 600;
-            color: #555;
-            font-size: 0.9rem;
-        }
-
-        .info-value {
-            color: #007bff;
-            font-family: 'Courier New', monospace;
-            background: #e9ecef;
-            padding: 0.3rem 0.6rem;
-            border-radius: 6px;
-            font-size: 0.8rem;
-            word-break: break-all;
-        }
-
-        /* Section SSH spéciale */
-        .ssh-section {
-            background: linear-gradient(135deg, #f8f9fa, #e9ecef);
-            border-radius: 12px;
-            padding: 2rem;
-            margin: 2rem 0;
-            border: 1px solid #dee2e6;
-            animation: fadeInUp 0.8s ease-out 1.1s both;
-        }
-
-        .ssh-section h3 {
-            color: #333;
-            font-size: 1.3rem;
-            margin-bottom: 1.5rem;
-            text-align: center;
-        }
-
-        .ssh-grid {
-            display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
-            gap: 1rem;
-        }
-
-        .ssh-password {
-            background: #fff3cd !important;
-            border: 2px solid #ffeaa7 !important;
-            color: #856404 !important;
-        }
-
-        .password-warning {
-            background: #fff3cd;
-            border: 1px solid #ffeaa7;
-            color: #856404;
-            padding: 0.6rem;
-            border-radius: 6px;
-            margin: 1rem 0;
-            font-size: 0.85rem;
-            display: flex;
-            align-items: center;
-            gap: 0.5rem;
-            max-width: 600px;
-            margin-left: auto;
-            margin-right: auto;
-        }
-
         /* Résumé rapide */
         .quick-summary {
             background: linear-gradient(135deg, #e8f5e8, #d4edda);
             border-radius: 12px;
-            padding: 1.2rem;
-            margin: 1.5rem 0;
+            padding: 25px;
+            margin: 25px 0;
             border: 1px solid #c3e6cb;
-            animation: fadeInUp 0.8s ease-out 1.3s both;
         }
 
         .quick-summary h3 {
             color: #155724;
-            margin-bottom: 0.8rem;
-            text-align: center;
+            margin-bottom: 20px;
+            font-size: 1.4rem;
         }
 
         .summary-list {
             display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
-            gap: 0.6rem;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 15px;
             list-style: none;
         }
 
         .summary-list li {
             display: flex;
             align-items: center;
-            gap: 0.5rem;
-            font-size: 0.9rem;
+            justify-content: center;
+            gap: 10px;
+            font-size: 1rem;
             color: #155724;
+            padding: 10px;
+            background: rgba(255, 255, 255, 0.5);
+            border-radius: 8px;
         }
 
         .summary-list li::before {
             content: "✅";
             font-size: 1.2rem;
+            flex-shrink: 0;
+        }
+
+        /* Message email */
+        .email-message {
+            margin: 25px 0;
+            padding: 25px;
+            background: rgba(255, 255, 255, 0.97);
+            border-radius: 16px;
+            border: 2px solid #007bff;
+            font-size: 1.1rem;
+            color: #222;
+            box-shadow: 0 4px 24px rgba(0,0,0,0.08);
+        }
+
+        .email-message .emoji {
+            font-size: 2rem;
+            margin-bottom: 10px;
+            display: block;
+        }
+
+        .email-message strong {
+            color: #007bff;
+        }
+
+        .password-warning {
+            background: rgba(255, 243, 205, 0.97);
+            border: 2px solid #ffeaa7;
+            color: #856404;
+            padding: 15px 20px;
+            border-radius: 8px;
+            margin: 20px 0;
+            font-size: 1rem;
+            display: flex;
+            align-items: center;
+            gap: 10px;
         }
 
         /* Boutons */
         .button-group {
-            margin-top: 1.5rem;
+            margin-top: 30px;
             display: flex;
-            gap: 1rem;
+            gap: 20px;
             justify-content: center;
-            flex-wrap: wrap;
-            animation: fadeInUp 0.8s ease-out 1.5s both;
+            flex-wrap: nowrap;
         }
 
         .btn {
             display: inline-block;
-            padding: 15px 30px;
+            padding: 18px 35px;
             border: none;
             border-radius: 12px;
             font-size: 1.1rem;
             text-decoration: none;
             transition: all 0.3s ease;
             font-weight: 600;
-            min-width: 200px;
+            min-width: 220px;
+            text-align: center;
         }
 
         .btn-primary {
@@ -271,120 +247,218 @@
             box-shadow: 0 8px 20px rgba(108, 117, 125, 0.4);
         }
 
-        /* Responsive */
-        @media (max-width: 1200px) {
-            .info-grid {
-                grid-template-columns: 1fr 1fr;
-            }
-        }
-
+        /* Responsive Design */
         @media (max-width: 768px) {
-            .info-grid {
-                grid-template-columns: 1fr;
+            .main-container {
+                padding: 15px;
+                min-height: 100vh;
+            }
+            
+            .content-container {
+                padding: 30px 20px;
+                border-radius: 16px;
+            }
+            
+            h1 {
+                font-size: 2.2rem;
+            }
+            
+            .subtitle {
+                font-size: 1.2rem;
+            }
+            
+            .quick-summary {
+                padding: 20px;
             }
             
             .summary-list {
                 grid-template-columns: 1fr;
+                gap: 10px;
+            }
+            
+            .summary-list li {
+                font-size: 0.95rem;
+                padding: 12px;
+            }
+            
+            .email-message {
+                padding: 20px;
+                font-size: 1rem;
             }
             
             .button-group {
                 flex-direction: column;
                 align-items: center;
+                gap: 15px;
+                flex-wrap: nowrap;
+            }
+            
+            .btn {
+                min-width: 100%;
+                max-width: 300px;
+                padding: 16px 30px;
+            }
+            
+            .cokitana-header-logo {
+                padding: 10px 15px;
+            }
+            
+            .cokitana-header-logo img {
+                width: 32px;
+            }
+            
+            .cokitana-header-logo span {
+                font-size: 1.2rem;
+                margin-left: 8px;
+            }
+        }
+
+        @media (max-width: 480px) {
+            .main-container {
+                padding: 10px;
+            }
+            
+            .content-container {
+                padding: 25px 15px;
             }
             
             h1 {
-                font-size: 2rem;
+                font-size: 1.9rem;
+                margin-bottom: 10px;
             }
             
-            .container {
-                padding: 1.5rem;
+            .subtitle {
+                font-size: 1.1rem;
+                margin-bottom: 20px;
             }
-        }
-    </style>
-        <link rel="icon" type="image/png" href="{{ asset('logo.webp') }}">
-
-</head>
-<body style="background: url('/hero-bg.webp') center/cover no-repeat; min-height: 100vh; margin:0;">
-    <div style="min-height:100vh; display:flex; flex-direction:column; align-items:center; justify-content:center; padding:2vw;">
-        <!-- Logo + texte Cokitana en haut à gauche, responsive -->
-        <div class="cokitana-header-logo">
-            <img src="/logo.webp" alt="Logo Cokitana" />
-            <span>Cokitana</span>
-        </div>
-        <style>
-        .cokitana-header-logo {
-            position: fixed;
-            top: 0;
-            left: 0;
-            z-index: 100;
-            display: flex;
-            align-items: center;
-            padding: 10px 18px;
-            border-bottom-right-radius: 16px;
-        }
-        .cokitana-header-logo img {
-            width: 38px;
-            height: auto;
-            display: block;
-            margin: 0;
-            padding: 0;
-        }
-        .cokitana-header-logo span {
-            font-size: 1.4rem;
-            font-weight: 700;
-            color: #222;
-            letter-spacing: 1px;
-            margin-left: 8px;
-        }
-        @media (max-width: 600px) {
+            
+            .check-container {
+                width: 100px;
+                height: 100px;
+                margin-bottom: 15px;
+            }
+            
+            .check-mark {
+                width: 50px;
+                height: 25px;
+            }
+            
+            .quick-summary {
+                padding: 15px;
+                margin: 15px 0;
+            }
+            
+            .quick-summary h3 {
+                font-size: 1.2rem;
+                margin-bottom: 15px;
+            }
+            
+            .summary-list li {
+                font-size: 0.9rem;
+                padding: 10px;
+            }
+            
+            .email-message {
+                padding: 15px;
+                font-size: 0.95rem;
+            }
+            
+            .email-message .emoji {
+                font-size: 1.5rem;
+            }
+            
+            .password-warning {
+                padding: 12px 15px;
+                font-size: 0.9rem;
+            }
+            
+            .btn {
+                padding: 14px 25px;
+                font-size: 1rem;
+            }
+            
             .cokitana-header-logo {
-                padding: 6px 10px;
-                border-bottom-right-radius: 10px;
+                padding: 8px 12px;
             }
+            
             .cokitana-header-logo img {
                 width: 28px;
             }
+            
             .cokitana-header-logo span {
                 font-size: 1rem;
                 margin-left: 6px;
             }
         }
-        </style>
+        
+        /* Très petits écrans */
+        @media (max-width: 320px) {
+            h1 {
+                font-size: 1.6rem;
+            }
+            
+            .subtitle {
+                font-size: 1rem;
+            }
+            
+            .content-container {
+                padding: 20px 12px;
+            }
+            
+            .btn {
+                padding: 12px 20px;
+                font-size: 0.9rem;
+                min-width: 100%;
+            }
+        }
+    </style>
+    <link rel="icon" type="image/png" href="/logo.webp">
+</head>
+<body>
+    <!-- Logo en haut à gauche -->
+    <div class="cokitana-header-logo">
+        <img src="/logo.webp" alt="Logo Cokitana" />
+        <span>Cokitana</span>
+    </div>
 
+    <!-- Conteneur principal centré -->
+    <div class="main-container">
         <!-- Animation du check -->
-        <div class="check-container" style="margin-bottom:0.5rem;"><div class="check-mark"></div></div>
-
-        <h1 style="max-width:700px; border-radius:12px; padding:0.5rem 1rem; margin-bottom:0.2rem;">Félicitations, {{ $tenant_name }} !</h1>
-        <p class="subtitle" style="max-width:700px; border-radius:12px; padding:0.3rem 1rem 0.6rem 1rem; margin-bottom:0.5rem;">Votre espace d'entreprise a été créé avec succès</p>
-
-        <!-- Résumé rapide -->
-        <div class="quick-summary" style="width:600px; max-width:95vw; background:rgba(255,255,255,0.92); border-radius:12px; padding:0.5rem 1rem; margin-bottom:0.5rem; border:1px solid #c3e6cb; margin-left:auto; margin-right:auto;">
-            <h3>🎯 Ce qui a été configuré</h3>
-            <ul class="summary-list" style="display:flex; flex-wrap:wrap; justify-content:center; gap:1.2rem; list-style:none; margin:0; padding:0;">
-                <li style="min-width:180px; text-align:center;">Base de données créée</li>
-                <li style="min-width:180px; text-align:center;">Utilisateur administrateur créé</li>
-                <li style="min-width:180px; text-align:center;">Environnement isolé configuré</li>
-                <li style="min-width:180px; text-align:center;">Accès SSH sécurisé</li>
-                <li style="min-width:180px; text-align:center;">Email de vérification envoyé</li>
-            </ul>
+        <div class="check-container">
+            <div class="check-mark"></div>
         </div>
 
-        <!-- Message de consultation d'email -->
-        <div style="width:600px; max-width:95vw; margin:0.5rem 0; padding:0.8rem 1rem; background:rgba(255,255,255,0.97); border-radius:16px; border:2px solid #007bff; font-size:1.1rem; color:#222; box-shadow:0 4px 24px rgba(0,0,0,0.08); text-align:center; margin-left:auto; margin-right:auto;">
-            <span style="font-size:2rem;">📧</span><br>
-            <strong>Consultez votre boîte mail</strong> pour retrouver toutes les informations de connexion et d'accès à votre espace.<br>
-            <span style="color:#007bff; font-size:1rem;">Un email détaillé vient de vous être envoyé !</span>
-        </div>
+        <!-- Conteneur du contenu -->
+        <div class="content-container">
+            <h1>Félicitations, {{ $tenant_name }} !</h1>
+            <p class="subtitle">Votre espace d'entreprise a été créé avec succès</p>
 
-        <div class="password-warning" style="max-width:600px; background:rgba(255,243,205,0.97); border-radius:8px; margin:0.5rem 0; padding:0.5rem 1rem;">
-            <span>⚠️</span>
-            <span><strong>Important :</strong> Conservez ce mot de passe en lieu sûr ! Il ne sera plus affiché.</span>
-        </div>
+            <!-- Résumé rapide -->
+            <div class="quick-summary">
+                <h3>🎯 Ce qui a été configuré</h3>
+                <ul class="summary-list">
+                    <li>Base de données créée</li>
+                    <li>Utilisateur administrateur créé</li>
+                    <li>Environnement isolé configuré</li>
+                    <li>Accès SSH sécurisé</li>
+                    <li>Email de vérification envoyé</li>
+                </ul>
+            </div>
 
-        <!-- Boutons d'action -->
-        <div class="button-group" style="max-width:600px; margin-bottom:0.7rem; display:flex; flex-direction:row; flex-wrap:nowrap; justify-content:center; gap:1rem;">
-            <a href="{{ $login_url }}" class="btn btn-primary" style="font-size:0.95rem; padding:12px 22px;">🚀 Accéder à mon espace</a>
-            <a href="{{ route('tenant.register') }}" class="btn btn-secondary" style="font-size:0.95rem; padding:12px 22px;">➕ Créer un autre espace</a>
+            <!-- Message de consultation d'email -->
+            <div class="email-message">
+                <span class="emoji">📧</span>
+                <strong>Consultez votre boîte mail</strong> pour retrouver toutes les informations de connexion et d'accès à votre espace.<br>
+                <span style="color:#007bff;">Un email détaillé vient de vous être envoyé !</span>
+            </div>
+
+         
+
+            <!-- Boutons d'action -->
+            <div class="button-group">
+                <a href="{{ $login_url }}" class="btn btn-primary">🚀 Accéder à mon espace</a>
+                <a href="{{ route('tenant.register') }}" class="btn btn-secondary">➕ Créer un autre espace</a>
+            </div>
         </div>
     </div>
 </body>

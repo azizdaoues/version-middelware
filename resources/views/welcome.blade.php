@@ -22,7 +22,7 @@
             <p class="fade-in-up fade-delay-2">
                 We are team of talented developers and designers who offer IT services to boost your business
             </p>
-            <button class="header-btn animated-btn" onclick="window.location.href='/register/tenant'">
+            <button class="main-btn animated-btn" onclick="window.location.href='/register/tenant'">
                 Subscribe now
                 <span class="arrow">→</span>
             </button>
