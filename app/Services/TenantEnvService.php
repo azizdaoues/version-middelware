@@ -20,10 +20,13 @@ class TenantEnvService
                 exec("sudo chmod 664 $envPath");
                 \Log::info("Copie de .env.example vers .env réussie", ['folder' => $folderPath]);
             } else {
+                // Corrige les droits AVANT d'écrire le .env
+                exec("sudo chown -R www-data:www-data " . escapeshellarg($folderPath) . " 2>&1");
+                exec("sudo chmod -R 775 " . escapeshellarg($folderPath) . " 2>&1");
+
                 // Générer un .env minimal si .env.example absent
                 $envContent = "APP_NAME=\"$companyName\"\nAPP_ENV=local\nAPP_KEY=\nAPP_DEBUG=true\nAPP_URL=http://$subdomain.localhost:8000\nDB_CONNECTION=mysql\nDB_HOST=127.0.0.1\nDB_PORT=3306\nDB_DATABASE=$databaseName\nDB_USERNAME=root\nDB_PASSWORD=Root@1234\nSESSION_DRIVER=database\nCACHE_STORE=database\nQUEUE_CONNECTION=database\nMAIL_MAILER=log\n";
-                file_put_contents($envPath, $envContent);
-                exec("sudo chmod 664 $envPath");
+                $this->safeWriteEnv($envPath, $envContent);
                 \Log::warning(".env.example absent, .env minimal généré", ['folder' => $folderPath]);
             }
 
@@ -37,13 +40,13 @@ class TenantEnvService
             $env = file_get_contents($envPath);
             $replacements = [
                 'APP_NAME'         => 'APP_NAME="' . $companyName . '"',
-                'APP_URL'          => 'APP_URL=http://' . $subdomain . '.localhost:8000',
+                'APP_URL'          => 'APP_URL=http://www.' . $subdomain . '.localhost:8000',
                 'DB_CONNECTION'    => 'DB_CONNECTION=mysql',
                 'DB_HOST'          => 'DB_HOST=127.0.0.1',
                 'DB_PORT'          => 'DB_PORT=3306',
                 'DB_DATABASE'      => 'DB_DATABASE=' . $databaseName,
-                'DB_USERNAME'      => 'DB_USERNAME=root',
-                'DB_PASSWORD'      => 'DB_PASSWORD=Root@1234',
+                'DB_USERNAME'      => 'DB_USERNAME=laravel',
+                'DB_PASSWORD'      => 'DB_PASSWORD=root',
                 'SESSION_DRIVER'   => 'SESSION_DRIVER=database',
                 'CACHE_STORE'      => 'CACHE_STORE=database',
                 'QUEUE_CONNECTION' => 'QUEUE_CONNECTION=database',
@@ -56,7 +59,7 @@ class TenantEnvService
                     $env .= "\n" . $value;
                 }
             }
-            file_put_contents($envPath, $env);
+            $this->safeWriteEnv($envPath, $env);
             \Log::info("Variables .env adaptées/ajoutées", ['folder' => $folderPath]);
             // 5. Configurer les permissions avant d'exécuter les commandes artisan
             exec("sudo chmod -R 775 " . escapeshellarg($folderPath));
@@ -245,7 +248,7 @@ class TenantEnvService
         $env = "APP_KEY=$key\n" . $env;
         
         // Écrire le fichier sans BOM
-        file_put_contents($envPath, $env);
+        $this->safeWriteEnv($envPath, $env);
         
         // Vérifier les permissions
         exec("chown -R www-data:www-data " . escapeshellarg($tenantPath));
@@ -302,5 +305,95 @@ class TenantEnvService
         ]);
         \Log::info('ProjetSeeder exécuté pour le tenant', ['folder' => $folderPath]);
     }
+
+    private function getDefaultEnvContent(string $companyName, string $subdomain, string $databaseName): string
+    {
+        $mainEnvPath = base_path('.env');
+        $env = file_exists($mainEnvPath) ? file_get_contents($mainEnvPath) : '';
+        if (!$env) {
+            $env = "APP_NAME=\"$companyName\"\nAPP_ENV=local\nAPP_KEY=\nAPP_DEBUG=true\nAPP_URL=http://www.$subdomain.localhost:8000\n";
+        }
+        $replacements = [
+            'APP_NAME' => 'APP_NAME="' . $companyName . '"',
+            'APP_URL' => 'APP_URL=http://www.' . $subdomain . '.localhost:8000',
+            'DB_DATABASE' => 'DB_DATABASE=' . $databaseName,
+            'DB_USERNAME' => 'DB_USERNAME=laravel',
+            'DB_PASSWORD' => 'DB_PASSWORD=root',
+            'SESSION_DRIVER' => 'SESSION_DRIVER=file',
+            'CACHE_DRIVER' => 'CACHE_DRIVER=file',
+            'QUEUE_CONNECTION' => 'QUEUE_CONNECTION=sync',
+        ];
+        // Supprimer CACHE_STORE si présent
+        $env = preg_replace('/^CACHE_STORE=.*/m', '', $env);
+        foreach ($replacements as $key => $value) {
+            if (preg_match('/^' . preg_quote($key, '/') . '=.*/m', $env)) {
+                $env = preg_replace('/^' . preg_quote($key, '/') . '=.*/m', $value, $env);
+            } else {
+                $env .= "\n" . $value;
+            }
+        }
+        // Nettoyer les lignes vides multiples
+        $env = preg_replace("/\n{2,}/", "\n", $env);
+        return $env;
+    }
+
+    private function updateEnvContent(string $envPath, string $companyName, string $subdomain, string $databaseName): void
+    {
+        if (!file_exists($envPath)) {
+            throw new \Exception("Le fichier .env n'existe pas : $envPath");
+        }
+        
+        $env = file_get_contents($envPath);
+        $serverIp = getenv('SERVER_IP') ?: '168.231.116.65'; // Mets ici l'IP de ton serveur
+        $replacements = [
+            'APP_NAME' => 'APP_NAME="' . $companyName . '"',
+            'APP_URL' => 'APP_URL=http://' . $serverIp,
+            'DB_CONNECTION' => 'DB_CONNECTION=mysql',
+            'DB_HOST' => 'DB_HOST=127.0.0.1',
+            'DB_PORT' => 'DB_PORT=3306',
+            'DB_DATABASE' => 'DB_DATABASE=' . $databaseName,
+            'DB_USERNAME' => 'DB_USERNAME=root',
+            'DB_PASSWORD' => 'DB_PASSWORD=Root@1234',
+            'SESSION_DRIVER' => 'SESSION_DRIVER=file',
+            'CACHE_DRIVER' => 'CACHE_DRIVER=file',
+            'QUEUE_CONNECTION' => 'QUEUE_CONNECTION=sync',
+            'MAIL_MAILER' => 'MAIL_MAILER=log',
+        ];
+        
+        foreach ($replacements as $key => $value) {
+            if (preg_match('/^' . preg_quote($key, '/') . '=.*/m', $env)) {
+                $env = preg_replace('/^' . preg_quote($key, '/') . '=.*/m', $value, $env);
+            } else {
+                $env .= "\n" . $value;
+            }
+        }
+        
+        $tempFile = tempnam(sys_get_temp_dir(), 'env_update_');
+        file_put_contents($tempFile, $env);
+        exec("sudo cp " . escapeshellarg($tempFile) . " " . escapeshellarg($envPath) . " 2>&1", $output, $returnCode);
+        unlink($tempFile);
+        
+        if ($returnCode !== 0) {
+            throw new \Exception("Impossible d'écrire le .env : " . implode("\n", $output));
+        }
+        // Corriger les permissions après modification
+        exec("sudo chown www-data:www-data " . escapeshellarg($envPath) . " 2>&1");
+        exec("sudo chmod 664 " . escapeshellarg($envPath) . " 2>&1");
+        
+        \Log::info("Variables .env mises à jour", ['folder' => dirname($envPath)]);
+    }
+
+    private function safeWriteEnv($envPath, $content) {
+        $tempFile = tempnam(sys_get_temp_dir(), 'env_');
+        file_put_contents($tempFile, $content);
+        exec("sudo cp " . escapeshellarg($tempFile) . " " . escapeshellarg($envPath) . " 2>&1", $output, $returnCode);
+        unlink($tempFile);
+        exec("sudo chown www-data:www-data " . escapeshellarg($envPath) . " 2>&1");
+        exec("sudo chmod 664 " . escapeshellarg($envPath) . " 2>&1");
+        if ($returnCode !== 0) {
+            throw new \Exception("Impossible d'écrire le .env : " . implode("\n", $output));
+        }
+    }
 } 
+
 

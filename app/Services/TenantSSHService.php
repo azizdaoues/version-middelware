@@ -84,8 +84,8 @@ class TenantSSHService
             $username = substr($username, 0, 20);
         }
         
-        // Ajouter un préfixe pour éviter les conflits
-        return 'tenant_' . $username;
+        // Retourner le nom sans préfixe
+        return $username;
     }
     
     /**
@@ -369,14 +369,39 @@ class TenantSSHService
         $sshConfig .= "    X11Forwarding no\n";
         $sshConfig .= "    PasswordAuthentication yes\n";
         $sshConfig .= "    PermitTTY yes\n";
-        $sshConfig .= "    PermitUserEnvironment yes\n";
         $sshConfig .= "    SetEnv PS1='\\u@\\h:\\w\\$ '\n\n";
-        file_put_contents('/tmp/ssh_config_addition', $sshConfig);
-        exec("sudo cat /tmp/ssh_config_addition >> /etc/ssh/sshd_config 2>&1");
-        exec("sudo rm /tmp/ssh_config_addition 2>&1");
-        exec("sudo systemctl reload ssh 2>&1", $output, $returnCode);
-        if ($returnCode !== 0) {
-            Log::warning('Impossible de recharger SSH, redémarrage manuel nécessaire');
+
+        // Log l'utilisateur courant PHP
+        $phpUser = exec('whoami');
+        Log::info('Utilisateur courant PHP', ['user' => $phpUser]);
+
+        // Log le contenu du fichier sshd_config avant
+        $sshdConfigBefore = file_get_contents('/etc/ssh/sshd_config');
+        Log::info('Contenu sshd_config avant', ['sshd_config' => $sshdConfigBefore]);
+
+        // Vérifier si le bloc existe déjà
+        if (strpos($sshdConfigBefore, "Match User $username") === false) {
+            Log::info("Bloc SSH absent pour $username, ajout en cours.");
+            file_put_contents('/tmp/ssh_config_addition', $sshConfig);
+            exec("sudo tee -a /etc/ssh/sshd_config < /tmp/ssh_config_addition 2>&1", $outputTee, $retTee);
+            exec("sudo rm /tmp/ssh_config_addition 2>&1", $outputRm, $retRm);
+            exec("sudo systemctl reload ssh 2>&1", $outputReload, $retReload);
+
+            // Log les sorties de chaque commande
+            Log::info('Ajout SSH config', [
+                'outputTee' => $outputTee,
+                'retTee' => $retTee,
+                'outputRm' => $outputRm,
+                'retRm' => $retRm,
+                'outputReload' => $outputReload,
+                'retReload' => $retReload,
+            ]);
+
+            // Log le contenu du fichier sshd_config après
+            $sshdConfigAfter = file_get_contents('/etc/ssh/sshd_config');
+            Log::info('Contenu sshd_config après', ['sshd_config' => $sshdConfigAfter]);
+        } else {
+            Log::info("Bloc SSH déjà présent pour $username, pas d'ajout.");
         }
     }
     

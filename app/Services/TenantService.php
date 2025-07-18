@@ -69,6 +69,16 @@ class TenantService
         // 4. Configurer l'application Laravel clonée (.env, permissions, clé, dépendances, migrations) dans le chroot
         $this->envService->configureLaravelApp($projectPath, $data['company_name'], $subdomain, $databaseName);
 
+        // Appel du script d'automatisation Nginx/SSL pour le tenant
+        $command = "sudo /usr/local/bin/provision_tenant.sh " . escapeshellarg($subdomain);
+        exec($command . " 2>&1", $outputProvision, $returnCodeProvision);
+        if ($returnCodeProvision !== 0) {
+            \Log::error("Erreur lors de la création du certificat/config Nginx pour $subdomain", [
+                'output' => $outputProvision,
+                'returnCode' => $returnCodeProvision
+            ]);
+            // Gérer l’erreur selon ton besoin
+        }
         // 4.bis : Lancer le seeder ProjetSeeder pour le tenant (après les migrations, avant la création de l'admin)
         \Artisan::call('db:seed', [
             '--database' => 'tenant',
@@ -105,7 +115,7 @@ class TenantService
         $user = DB::connection('tenant')->table('users')->where('id', $userId)->first();
         DB::connection('tenant')->commit();
 
-        $loginUrl = "http://www.$subdomain.localhost:8000/";
+        $loginUrl = "http://$subdomain.cokitana.ddnsfree.com";
 
         // Déclencher l'événement Registered pour la compatibilité Laravel
         event(new Registered($user));

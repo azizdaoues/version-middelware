@@ -48,7 +48,7 @@ class TenantRegistrationController extends Controller
 
         // Exemple de génération du nom SSH
         $subdomain = session('subdomain');
-        $sshUser = 'tenant_' . $subdomain;
+        $sshUser =  $subdomain;
         $chrootPath = '/home/' . $sshUser;
 
         // Passe ces valeurs à la vue
@@ -85,7 +85,8 @@ class TenantRegistrationController extends Controller
 
         $validated = $validator->validated();
         // Générer le sous-domaine à partir du nom de l'entreprise (mp)
-        $subdomain = Str::slug($validated['company_name'], '_');
+        $mp = Str::slug($validated['company_name'], '_');
+        $subdomain = $mp;
         $validated['subdomain'] = $subdomain;
 
         try {
