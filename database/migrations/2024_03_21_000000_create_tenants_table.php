@@ -11,6 +11,8 @@ return new class extends Migration
         Schema::create('tenants', function (Blueprint $table) {
             $table->id();
             $table->string('name');
+            $table->string('email')->unique();
+            $table->string('password');
             $table->string('subdomain')->unique();
             $table->string('database')->unique();
             $table->boolean('is_active')->default(true);

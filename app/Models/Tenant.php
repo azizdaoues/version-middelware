@@ -12,8 +12,10 @@ class Tenant extends Model
         'subdomain',
         'database',
         'folder_path',
-        'is_active'
-    ];
+        'is_active',
+        'email',
+        'password' 
+ ];
 
     protected $casts = [
         'is_active' => 'boolean',

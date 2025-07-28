@@ -367,3 +367,18 @@ p, .left-col p {
 .button-pulse {
     animation: pulse-click 0.35s cubic-bezier(.4,1.3,.7,1) both;
 }
+
+.project-card {
+    transition: transform 0.2s, box-shadow 0.2s;
+}
+.project-card:hover {
+    transform: translateY(-8px) scale(1.03);
+    box-shadow: 0 8px 24px rgba(0,0,0,0.15);
+}
+.project-card .project-desc {
+    display: none;
+}
+.project-card:hover .project-desc {
+    display: block;
+}
+

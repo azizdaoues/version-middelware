@@ -15,16 +15,16 @@ class ProjetSeeder extends Seeder
     {
         $projets = [
             [
-                'nom_projet' => 'ERP',
-                'lien_git' => 'https://github.com/tayeb-a11/erp.git'
+                'nom_projet' => 'erp',
+                'lien_git' => 'https://github.com/tayeb-a11/erp1.git'
             ],
             [
                 'nom_projet' => 'Commercial',
                 'lien_git' => 'https://github.com/tayeb-a11/comercial.git'
             ],
             [
-                'nom_projet' => 'Restaurant',
-                'lien_git' => 'https://github.com/tayeb-a11/resto.git'
+                'nom_projet' => 'resto',
+                'lien_git' => 'https://github.com/tayeb-a11/resto1.git'
             ]
         ];
 

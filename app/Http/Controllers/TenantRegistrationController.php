@@ -19,6 +19,7 @@ use Illuminate\Auth\Events\Registered;
 use Illuminate\Support\Facades\URL;
 use App\Services\TenantService;
 use App\Mail\TenantSuccessMail;
+use Illuminate\Support\Facades\Log;
 
 class TenantRegistrationController extends Controller
 {
@@ -31,12 +32,17 @@ class TenantRegistrationController extends Controller
         $this->tenantService = $tenantService;
     }
 
-    public function showRegistrationForm()
+    public function showRegistrationForm(Request $request)
     {
         $projets = Projet::all();
-        return view('auth.tenant-register', compact('projets'));
+        $selectedProjetId = $request->query('projet_id');
+        
+        // CORRECTION: Passer la variable avec le bon nom pour la vue
+        return view('auth.tenant-register', [
+            'projets' => $projets,
+            'projet_id' => $selectedProjetId  // Utiliser 'projet_id' au lieu de 'selectedProjetId'
+        ]);
     }
-
     public function showSuccessPage()
     {
         // Vérifier si les données de session sont disponibles
@@ -48,7 +54,7 @@ class TenantRegistrationController extends Controller
 
         // Exemple de génération du nom SSH
         $subdomain = session('subdomain');
-        $sshUser =  $subdomain;
+        $sshUser = $subdomain;
         $chrootPath = '/home/' . $sshUser;
 
         // Passe ces valeurs à la vue
@@ -69,6 +75,12 @@ class TenantRegistrationController extends Controller
 
     public function register(Request $request)
     {
+        // Log pour débugger
+        Log::info('Début de création tenant', [
+            'company_name' => $request->input('company_name'),
+            'admin_email' => $request->input('admin_email')
+        ]);
+
         $validator = Validator::make($request->all(), [
             'company_name' => 'required|string|max:255',
             'admin_name' => 'required|string|max:255',
@@ -78,62 +90,178 @@ class TenantRegistrationController extends Controller
         ]);
 
         if ($validator->fails()) {
-            return redirect()->route('tenant.register')
+            Log::warning('Validation échouée', $validator->errors()->toArray());
+            return redirect()->route('tenant.register', ['projet_id' => $request->input('projet_id')])
                         ->withErrors($validator)
                         ->withInput();
         }
 
         $validated = $validator->validated();
-        // Générer le sous-domaine à partir du nom de l'entreprise (mp)
-        $mp = Str::slug($validated['company_name'], '_');
-        $subdomain = $mp;
+        
+        // Normaliser le nom de l'entreprise pour la vérification
+        $companyName = trim($validated['company_name']);
+        
+        // Vérifications multiples pour être sûr
+        Log::info('Vérification existence tenant', [
+            'company_name_original' => $companyName,
+            'company_name_lower' => strtolower($companyName)
+        ]);
+
+        // CORRECTION 1: Faire les vérifications d'existence SANS transaction
+        // pour éviter de bloquer le service
+        $subdomain = Str::slug($companyName, '_');
+        
+        // Vérifier l'existence avant de commencer la création
+        if ($this->tenantExists($companyName, $subdomain)) {
+            Log::warning('Tenant existant détecté avant création', [
+                'company_name' => $companyName,
+                'subdomain' => $subdomain
+            ]);
+
+            return redirect()->route('tenant.register', ['projet_id' => $request->input('projet_id')])
+                ->withErrors(['company_name' => 'Ce nom d\'entreprise existe déjà.'])
+                ->with('show_login_btn', true)
+                ->withInput();
+        }
+
+        // Générer le sous-domaine à partir du nom de l'entreprise
         $validated['subdomain'] = $subdomain;
 
+        Log::info('Création tenant - données validées', [
+            'company_name' => $companyName,
+            'subdomain' => $subdomain,
+            'admin_email' => $validated['admin_email']
+        ]);
+
         try {
+            // CORRECTION 2: SUPPRIMER la transaction externe 
+            // Le service TenantService gère lui-même ses transactions internes
+            Log::info('Appel du service de création tenant');
+            
             $result = $this->tenantService->createTenant($validated);
-            \Log::info('Résultat création tenant', $result);
+
+            Log::info('Tenant créé avec succès', [
+                'result_keys' => array_keys(is_array($result) ? $result : [])
+            ]);
+
         } catch (\Exception $e) {
-            return redirect()->route('tenant.register')
+            Log::error('Erreur création tenant', [
+                'message' => $e->getMessage(),
+                'trace' => $e->getTraceAsString()
+            ]);
+
+            return redirect()->route('tenant.register', ['projet_id' => $request->input('projet_id')])
                 ->withErrors(['error' => 'Une erreur est survenue lors de la création de votre espace: ' . $e->getMessage()])
                 ->withInput();
         }
 
+        // Traitement du résultat
         if ($result instanceof \Illuminate\Http\JsonResponse) {
-            $data = $result->getData(true); // true = tableau associatif
+            $data = $result->getData(true);
         } else {
             $data = $result;
         }
 
         // Envoi de l'email de succès au client
-        Mail::to($result['admin_email'])->send(new TenantSuccessMail(
-            $result['tenant_name'] ?? $result['subdomain'] ?? '',
-            $validated['admin_name'] ?? '',
-            $result['admin_email'] ?? '',
-            $result['folder_path'] ?? '',
-            $result['subdomain'] ?? '',
-            $result['login_url'] ?? '',
-            $result['ssh_username'] ?? '',
-            $result['ssh_password'] ?? '',
-            $result['ssh_port'] ?? 22,
-            $result['chroot_path'] ?? ''
-        ));
+        try {
+            Mail::to($data['admin_email'])->send(new TenantSuccessMail(
+                $data['tenant_name'] ?? $data['subdomain'] ?? '',
+                $validated['admin_name'] ?? '',
+                $data['admin_email'] ?? '',
+                $data['folder_path'] ?? '',
+                $data['subdomain'] ?? '',
+                $data['login_url'] ?? '',
+                $data['ssh_username'] ?? '',
+                $data['ssh_password'] ?? '',
+                $data['ssh_port'] ?? 22,
+                $data['chroot_path'] ?? ''
+            ));
+            
+            Log::info('Email de succès envoyé', ['email' => $data['admin_email']]);
+        } catch (\Exception $e) {
+            Log::error('Erreur envoi email', ['message' => $e->getMessage()]);
+            // Continue même si l'email échoue
+        }
 
         // Mettre les informations en session flash pour la page de succès
         return redirect()->route('tenant.register.success')->with([
-            'tenant_name' => $result['tenant_name'],
-            'login_url' => $result['login_url'],
-            'admin_email' => $result['admin_email'],
-            'folder_path' => $result['folder_path'],
-            'subdomain' => $result['subdomain'],
-            'ssh_username' => $result['ssh_username'],
-            'ssh_password' => $result['ssh_password'],
+            'tenant_name' => $data['tenant_name'],
+            'login_url' => $data['login_url'],
+            'admin_email' => $data['admin_email'],
+            'folder_path' => $data['folder_path'],
+            'subdomain' => $data['subdomain'],
+            'ssh_username' => $data['ssh_username'],
+            'ssh_password' => $data['ssh_password'],
         ]);
+    }
+
+    /**
+     * CORRECTION 3: Nouvelle méthode pour vérifier l'existence du tenant
+     * SANS utiliser de transaction pour éviter les conflits
+     */
+    private function tenantExists(string $companyName, string $subdomain): bool
+    {
+        try {
+            // Vérification exacte (sensible à la casse)
+            $exactMatch = Tenant::where('name', $companyName)->first();
+            
+            // Vérification insensible à la casse
+            $caseInsensitiveMatch = Tenant::whereRaw('LOWER(name) = ?', [strtolower($companyName)])->first();
+            
+            // Vérification par subdomain
+            $subdomainMatch = Tenant::where('subdomain', $subdomain)->first();
+
+            Log::info('Résultats vérifications existence', [
+                'exact_match' => $exactMatch ? $exactMatch->id : null,
+                'case_insensitive_match' => $caseInsensitiveMatch ? $caseInsensitiveMatch->id : null,
+                'subdomain_match' => $subdomainMatch ? $subdomainMatch->id : null,
+                'generated_subdomain' => $subdomain
+            ]);
+
+            // Si l'un des tenants existe
+            if ($exactMatch || $caseInsensitiveMatch || $subdomainMatch) {
+                $existingTenant = $exactMatch ?? $caseInsensitiveMatch ?? $subdomainMatch;
+                
+                Log::warning('Tenant existant trouvé', [
+                    'existing_tenant_id' => $existingTenant->id,
+                    'existing_tenant_name' => $existingTenant->name,
+                    'existing_tenant_subdomain' => $existingTenant->subdomain ?? 'N/A'
+                ]);
+
+                return true;
+            }
+
+            return false;
+
+        } catch (\Exception $e) {
+            Log::error('Erreur lors de la vérification existence tenant', [
+                'error' => $e->getMessage(),
+                'company_name' => $companyName,
+                'subdomain' => $subdomain
+            ]);
+            
+            // En cas d'erreur, on considère qu'il n'existe pas pour ne pas bloquer
+            return false;
+        }
     }
 
     public function checkTenantExists(Request $request)
     {
-        $companyName = $request->input('company_name');
-        $exists = \App\Models\Tenant::where('name', $companyName)->exists();
+        $companyName = trim($request->input('company_name'));
+        
+        if (empty($companyName)) {
+            return response()->json(['exists' => false]);
+        }
+
+        // CORRECTION 4: Utiliser la nouvelle méthode
+        $subdomain = Str::slug($companyName, '_');
+        $exists = $this->tenantExists($companyName, $subdomain);
+        
+        Log::info('Vérification existence via AJAX', [
+            'company_name' => $companyName,
+            'subdomain' => $subdomain,
+            'exists' => $exists
+        ]);
 
         return response()->json(['exists' => $exists]);
     }

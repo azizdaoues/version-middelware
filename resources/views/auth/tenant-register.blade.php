@@ -39,6 +39,22 @@
                 </div>
                 @endif
 
+                <!-- Message si un projet est présélectionné -->
+                @if(isset($projet_id) && $projet_id)
+                    @php
+                        $selectedProjet = $projets->firstWhere('id', $projet_id);
+                    @endphp
+                    @if($selectedProjet)
+                    <div class="selected-project-info">
+                        <div class="info-icon">ℹ️</div>
+                        <div class="info-content">
+                            <strong>Projet sélectionné:</strong> {{ $selectedProjet->nom_projet }}
+                            <p>{{ $selectedProjet->description ?? 'Projet prêt à être déployé dans votre espace.' }}</p>
+                        </div>
+                    </div>
+                    @endif
+                @endif
+
                 <form method="POST" action="{{ route('tenant.register.submit') }}" id="registrationForm">
                     @csrf
                     <!-- Informations entreprise -->
@@ -53,21 +69,34 @@
                     </div>
 
                     <div class="form-group">
-                        <label for="projet_id" class="required">Choisissez votre projet</label>
-                        <div class="input-wrapper">
-                            <select id="projet_id" name="projet_id" class="form-control" required>
-                                <option value="">Sélectionnez un projet</option>
-                                @foreach($projets as $projet)
-                                    <option value="{{ $projet->id }}" {{ old('projet_id') == $projet->id ? 'selected' : '' }}>
-                                        {{ $projet->nom_projet }}
-                                    </option>
-                                @endforeach
-                            </select>
-                            <div class="input-icon">📋</div>
-                        </div>
-                        <div class="form-help">Le code source sera automatiquement cloné dans votre espace</div>
-                    </div>
-
+    <label for="projet_id" class="required">Choisissez votre projet</label>
+    <div class="input-wrapper">
+        <select id="projet_id" name="projet_id" class="form-control @if(isset($projet_id) && $projet_id) disabled-field @endif" 
+                @if(isset($projet_id) && $projet_id) disabled @endif required>
+            <option value="">Sélectionnez un projet</option>
+            @foreach($projets as $projet)
+                <option value="{{ $projet->id }}"
+                    @if(old('projet_id', $projet_id ?? null) == $projet->id) selected @endif>
+                    {{ $projet->nom_projet }}
+                </option>
+            @endforeach
+        </select>
+        <div class="input-icon">📋</div>
+        
+        {{-- Champ caché pour envoyer la valeur si le select est désactivé --}}
+        @if(isset($projet_id) && $projet_id)
+            <input type="hidden" name="projet_id" value="{{ $projet_id }}">
+        @endif
+    </div>
+    
+    @if(isset($projet_id) && $projet_id)
+        <div class="form-help selected-project-help">
+            ✓ Projet présélectionné - Le code source sera automatiquement cloné dans votre espace
+        </div>
+    @else
+        <div class="form-help">Le code source sera automatiquement cloné dans votre espace</div>
+    @endif
+</div>
                  <!-- <div class="form-section-divider">
                         <span>Informations Administrateur</span>
                     </div>
@@ -117,6 +146,11 @@
                         </div>
                     </button>
                 </form>
+
+                <!-- Lien vers la page de connexion -->
+                <div class="login-link">
+                    <p>Vous avez déjà un espace ? <a href="{{ route('tenant.login') }}">Se connecter</a></p>
+                </div>
             </div>
         </div>
 

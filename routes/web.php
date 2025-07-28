@@ -2,10 +2,13 @@
 
 use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\TenantRegistrationController;
+use App\Http\Controllers\TenantAuthController;
+use App\Models\Projet;
 
 // Route d'accueil
 Route::get('/', function () {
-    return view('welcome');
+    $projets = \App\Models\Projet::all();
+    return view('welcome', compact('projets'));
 });
 
 // Routes d'inscription du locataire
@@ -22,3 +25,6 @@ Route::get('/log-test', function () {
     \Log::info('Test log route');
     return 'ok';
 });
+
+Route::get('/tenant/login', [TenantAuthController::class, 'showLoginForm'])->name('tenant.login');
+Route::post('/tenant/login', [TenantAuthController::class, 'login'])->name('tenant.login.submit');
