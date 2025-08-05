@@ -14,11 +14,13 @@ class Tenant extends Model
         'folder_path',
         'is_active',
         'email',
-        'password' 
+        'password',
+        'subscription_expire_at'
  ];
 
     protected $casts = [
         'is_active' => 'boolean',
+        'subscription_expire_at' => 'datetime',
     ];
 
     public function users(): HasMany

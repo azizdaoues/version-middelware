@@ -422,24 +422,80 @@
         </div>
         <a href="#" class="header-btn" onclick="window.history.back()">← Retour</a>
     </div>
-
+    
     <div class="main-container">
         <h1>Connexion à votre espace</h1>
+        
+        {{-- Affichage des erreurs générales --}}
+        @if(session('error') || $errors->any())
+            <div class="alert alert-danger">
+                {{-- Erreur de session --}}
+                @if(session('error'))
+                    <div class="error-item">{{ session('error') }}</div>
+                @endif
+                
+                {{-- Erreurs de validation générales --}}
+                @if($errors->has('general'))
+                    <div class="error-item">{{ $errors->first('general') }}</div>
+                @endif
+                
+                {{-- Erreurs d'abonnement --}}
+                @if($errors->has('subscription'))
+                    <div class="error-item">{{ $errors->first('subscription') }}</div>
+                @endif
+            </div>
+        @endif
+
         <form method="POST" action="{{ route('tenant.login.submit') }}">
             @csrf
-            <div class="form-group">
+            
+            <div class="form-group {{ $errors->has('email') ? 'has-error' : '' }}">
                 <label for="email">Adresse email</label>
-                <input type="email" id="email" name="email" required>
+                <input type="email" 
+                       id="email" 
+                       name="email" 
+                       value="{{ old('email') }}" 
+                       required>
+                @if($errors->has('email'))
+                    <div class="field-error">{{ $errors->first('email') }}</div>
+                @endif
             </div>
-            <div class="form-group">
+            
+            <div class="form-group {{ $errors->has('password') ? 'has-error' : '' }}">
                 <label for="password">Mot de passe</label>
-                <input type="password" id="password" name="password" required>
+                <input type="password" 
+                       id="password" 
+                       name="password" 
+                       required>
+                @if($errors->has('password'))
+                    <div class="field-error">{{ $errors->first('password') }}</div>
+                @endif
             </div>
+            
             <button type="submit">Se connecter</button>
         </form>
+        
         <div>
             <a href="{{ route('tenant.register') }}">Créer un compte</a>
         </div>
     </div>
+
+    {{-- Debug des erreurs en mode développement --}}
+    @if(config('app.debug') && $errors->any())
+        <div style="margin-top: 20px; padding: 10px; background: #f5f5f5; border: 1px solid #ddd; font-family: monospace; font-size: 12px;">
+            <strong>Debug - Toutes les erreurs :</strong>
+            <ul>
+                @foreach($errors->all() as $error)
+                    <li>{{ $error }}</li>
+                @endforeach
+            </ul>
+            <strong>Erreurs par champ :</strong>
+            <ul>
+                @foreach($errors->keys() as $field)
+                    <li><strong>{{ $field }}:</strong> {{ $errors->first($field) }}</li>
+                @endforeach
+            </ul>
+        </div>
+    @endif
 </body>
 </html>

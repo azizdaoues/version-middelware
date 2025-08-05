@@ -28,3 +28,6 @@ Route::get('/log-test', function () {
 
 Route::get('/tenant/login', [TenantAuthController::class, 'showLoginForm'])->name('tenant.login');
 Route::post('/tenant/login', [TenantAuthController::class, 'login'])->name('tenant.login.submit');
+Route::get('/tenant/subscription-expired', function () {
+    return view('auth.tenant-subscription-expired');
+})->name('tenant.subscription.expired');

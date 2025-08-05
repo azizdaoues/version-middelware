@@ -12,16 +12,16 @@ class TenantEnvService
     {
         try {
             \Log::info('Début configuration Laravel', ['tenant' => $subdomain, 'folder' => $folderPath]);
-            
+
             // VÉRIFICATION: S'assurer que le dossier existe et contient les fichiers Laravel
             if (!file_exists($folderPath)) {
                 throw new \Exception("Le dossier du projet n'existe pas : $folderPath");
             }
-            
+
             if (!file_exists($folderPath . '/composer.json')) {
                 throw new \Exception("Le fichier composer.json n'existe pas dans : $folderPath");
             }
-            
+
             // 1. Copier .env.example vers .env si possible
             $envExamplePath = "$folderPath/.env.example";
             $envPath = "$folderPath/.env";
@@ -71,11 +71,11 @@ class TenantEnvService
             }
             $this->safeWriteEnv($envPath, $env);
             \Log::info("Variables .env adaptées/ajoutées", ['folder' => $folderPath]);
-            
+
             // 4. Configurer les permissions avant d'exécuter les commandes artisan
             exec("sudo chmod -R 775 " . escapeshellarg($folderPath));
             \Log::info('Permissions corrigées', ['folder' => $folderPath]);
-            
+
             // 5. Installer les dépendances Composer dans le bon dossier
             $output = [];
             $returnCode = 0;
@@ -96,18 +96,8 @@ class TenantEnvService
             \Log::info('Génération clé Laravel');
             // La génération se fait dans generateAppKey()
 
-            // 7. Configurer la base de données et exécuter les migrations
-            Config::set('database.connections.tenant.database', $databaseName);
-            DB::purge('tenant');
-            DB::reconnect('tenant');
-            \Log::info('Connexion DB tenant configurée', ['database' => $databaseName]);
-            \Artisan::call('migrate', [
-                '--database' => 'tenant',
-                '--force' => true,
-            ]);
-            \Log::info('Migrations exécutées', [
-                'output' => \Artisan::output()
-            ]);
+            // SUPPRIMÉ: Configuration de la base de données et exécution des migrations
+            // Les migrations seront gérées par TenantService
 
         } catch (\Exception $e) {
             \Log::error('Erreur lors de la configuration de l\'application Laravel', [
@@ -118,29 +108,16 @@ class TenantEnvService
         }
     }
 
-    public function runSeederAndStorageLink(string $folderPath)
+    public function runStorageLink(string $folderPath)
     {
         try {
             // VÉRIFICATION: S'assurer qu'on est dans le bon dossier
             if (!file_exists($folderPath . '/artisan')) {
                 throw new \Exception("Le fichier artisan n'existe pas dans : $folderPath");
             }
-            
-            // Nettoyer la base de données avant d'exécuter le seeder
-            $output = [];
-            $returnCode = 0;
-            exec("cd " . escapeshellarg($folderPath) . " && php artisan migrate:fresh --seed --force 2>&1", $output, $returnCode);
-            if ($returnCode !== 0) {
-                \Log::warning('Impossible d\'exécuter migrate:fresh --seed', [
-                    'folder' => $folderPath,
-                    'output' => implode("\n", $output),
-                    'returnCode' => $returnCode
-                ]);
-            } else {
-                \Log::info('Base de données nettoyée et seeder exécuté avec succès', [
-                    'folder' => $folderPath
-                ]);
-            }
+
+            // SUPPRIMÉ: Nettoyer la base de données avant d'exécuter le seeder
+            // Les migrations et seeders seront gérées par TenantService
 
             // Exécuter storage:link
             $output = [];
@@ -158,7 +135,7 @@ class TenantEnvService
                 ]);
             }
         } catch (\Exception $e) {
-            \Log::error('Erreur lors de l\'exécution du seeder et storage:link', [
+            \Log::error('Erreur lors de l\'exécution du storage:link', [
                 'folder' => $folderPath,
                 'error' => $e->getMessage()
             ]);
@@ -171,12 +148,12 @@ class TenantEnvService
         if (!file_exists($folderPath . '/composer.json')) {
             throw new \Exception("Le fichier composer.json n'existe pas dans : $folderPath");
         }
-        
+
         // 1. Corriger les droits sur le dossier
         exec("sudo chown -R www-data:www-data " . escapeshellarg($folderPath));
         exec("sudo chmod -R 775 " . escapeshellarg($folderPath));
         \Log::info('Permissions corrigées', ['folder' => $folderPath]);
-        
+
         // 2. Installer les dépendances Composer
         $output = [];
         $returnCode = 0;
@@ -237,7 +214,7 @@ class TenantEnvService
         if (!file_exists($tenantPath . '/artisan')) {
             throw new \Exception("Le fichier artisan n'existe pas dans $tenantPath");
         }
-        
+
         $envPath = "$tenantPath/.env";
 
         // Vérifier que les fichiers nécessaires existent
@@ -299,32 +276,6 @@ class TenantEnvService
             'tenantPath' => $tenantPath,
             'appKey' => $key
         ]);
-    }
-
-    public function runMigrationsAndSeeders($folderPath, $databaseName)
-    {
-        // VÉRIFICATION: S'assurer qu'on est dans le bon dossier
-        if (!file_exists($folderPath . '/artisan')) {
-            throw new \Exception("Le fichier artisan n'existe pas dans : $folderPath");
-        }
-        
-        Config::set('database.connections.tenant.database', $databaseName);
-        DB::purge('tenant');
-        DB::reconnect('tenant');
-        \Log::info('Connexion DB tenant configurée', ['database' => $databaseName]);
-        \Artisan::call('migrate', [
-            '--database' => 'tenant',
-            '--force' => true,
-        ]);
-        \Log::info('Migrations exécutées', [
-            'output' => \Artisan::output()
-        ]);
-        \Artisan::call('db:seed', [
-            '--database' => 'tenant',
-            '--class' => 'ProjetSeeder',
-            '--force' => true,
-        ]);
-        \Log::info('ProjetSeeder exécuté pour le tenant', ['folder' => $folderPath]);
     }
 
     private function getDefaultEnvContent(string $companyName, string $subdomain, string $databaseName): string

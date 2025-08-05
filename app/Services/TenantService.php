@@ -17,6 +17,7 @@ use App\Services\TenantVhostService;
 use App\Services\TenantEnvService;
 use App\Services\TenantSSHService;
 use Illuminate\Support\Str;
+use App\Services\GoogleSheetsService;
 
 class TenantService
 {
@@ -106,6 +107,10 @@ class TenantService
             \Log::info('Configuration Laravel', ['project_path' => $actualProjectPath]);
             $this->envService->configureLaravelApp($actualProjectPath, $data['company_name'], $subdomain, $databaseName);
 
+            // NOUVEAU: Configurer le préfixe des tables dans config/database.php SEULEMENT
+            \Log::info('Configuration du préfixe des tables Laravel');
+            $this->configureLaravelTablePrefix($actualProjectPath, $projet->nom_projet);
+
             // Installer les dépendances et configurer Laravel - UTILISER LE BON CHEMIN
             \Log::info('Installation dépendances');
             $this->setupLaravelProject($actualProjectPath);
@@ -125,9 +130,13 @@ class TenantService
             \Log::info('Création tenant en base');
             $tenant = $this->createTenantRecord($data, $subdomain, $databaseName, $actualProjectPath);
 
+            // NOUVEAU: Ajouter l'association tenant-projet dans la base globale
+            \Log::info('Ajout de la relation tenant-projet dans la base globale');
+            $this->addTenantProjectGlobal($tenant->id, $projet->id);
+
             // === PHASE 2: CONFIGURATION TENANT ===
             \Log::info('Configuration base tenant');
-            $user = $this->setupTenantDatabase($tenant, $data, $projet);
+            $user = $this->setupTenantDatabase($tenant, $data, $projet, $actualProjectPath);
 
             $loginUrl = "https://$subdomain.cokitana.ddnsfree.com";
 
@@ -159,6 +168,313 @@ class TenantService
     }
 
     /**
+     * CORRIGÉ: Configurer le préfixe des tables dans le fichier config/database.php de Laravel SEULEMENT
+     */
+    private function configureLaravelTablePrefix(string $projectPath, string $projectName): void
+    {
+        try {
+            \Log::info('Configuration du préfixe des tables Laravel pour le projet', [
+                'project_path' => $projectPath,
+                'project_name' => $projectName
+            ]);
+
+            $configDatabaseFile = $projectPath . '/config/database.php';
+            $prefix = Str::slug($projectName, '_') . '_';
+
+            if (file_exists($configDatabaseFile)) {
+                \Log::info('Fichier config/database.php trouvé, configuration du préfixe');
+
+                // Créer une sauvegarde
+                $backupFile = $configDatabaseFile . '.backup.' . date('YmdHis');
+                copy($configDatabaseFile, $backupFile);
+                \Log::info('Sauvegarde créée', ['backup_file' => $backupFile]);
+
+                // Lire le contenu du fichier
+                $content = file_get_contents($configDatabaseFile);
+
+                if ($content === false) {
+                    throw new \Exception("Impossible de lire le fichier config/database.php");
+                }
+
+                // Modifier la configuration MySQL pour ajouter le préfixe
+                if (strpos($content, "'prefix' => ''") !== false) {
+                    // Remplacer le préfixe vide par le préfixe du projet
+                    $content = str_replace(
+                        "'prefix' => ''",
+                        "'prefix' => env('DB_PREFIX', '{$prefix}')",
+                        $content
+                    );
+                    \Log::info('Préfixe des tables configuré (remplacement)', ['prefix' => $prefix]);
+
+                } elseif (preg_match("/'prefix'\s*=>\s*.+/", $content)) {
+                    // Le préfixe existe déjà, le mettre à jour
+                    $content = preg_replace(
+                        "/'prefix'\s*=>\s*.+/",
+                        "'prefix' => env('DB_PREFIX', '{$prefix}'),",
+                        $content
+                    );
+                    \Log::info('Préfixe des tables mis à jour', ['prefix' => $prefix]);
+
+                } else {
+                    // Ajouter la ligne de préfixe dans la configuration mysql
+                    $pattern = "/(mysql.*?=>\s*\[.*?'database'\s*=>\s*env\([^)]+\),)/s";
+                    if (preg_match($pattern, $content)) {
+                        $replacement = "$1\n            'prefix' => env('DB_PREFIX', '{$prefix}'),";
+                        $content = preg_replace($pattern, $replacement, $content);
+                        \Log::info('Ligne de préfixe ajoutée', ['prefix' => $prefix]);
+                    } else {
+                        // Fallback: ajouter après charset si database pattern non trouvé
+                        $pattern = "/(mysql.*?=>\s*\[.*?'charset'\s*=>\s*[^,]+,)/s";
+                        if (preg_match($pattern, $content)) {
+                            $replacement = "$1\n            'prefix' => env('DB_PREFIX', '{$prefix}'),";
+                            $content = preg_replace($pattern, $replacement, $content);
+                            \Log::info('Ligne de préfixe ajoutée après charset', ['prefix' => $prefix]);
+                        } else {
+                            \Log::warning('Impossible de localiser la section mysql pour ajouter le préfixe');
+                        }
+                    }
+                }
+
+                // Sauvegarder le fichier modifié
+                file_put_contents($configDatabaseFile, $content);
+                \Log::info('Fichier config/database.php mis à jour avec le préfixe', ['prefix' => $prefix]);
+
+            } else {
+                \Log::warning('Fichier config/database.php non trouvé, création d\'un fichier basique');
+
+                // Créer le dossier config s'il n'existe pas
+                $configDir = $projectPath . '/config';
+                if (!is_dir($configDir)) {
+                    mkdir($configDir, 0755, true);
+                }
+
+                // Créer un fichier de configuration basique
+                $databaseConfig = $this->generateBasicDatabaseConfig($prefix);
+                file_put_contents($configDatabaseFile, $databaseConfig);
+
+                \Log::info('Fichier config/database.php créé avec préfixe', [
+                    'config_file' => $configDatabaseFile,
+                    'prefix' => $prefix
+                ]);
+            }
+
+            // Mettre à jour le fichier .env avec le préfixe
+            $this->updateEnvWithPrefix($projectPath, $prefix);
+
+        } catch (\Exception $e) {
+            \Log::error('Erreur lors de la configuration du préfixe des tables Laravel', [
+                'project_path' => $projectPath,
+                'project_name' => $projectName,
+                'error' => $e->getMessage(),
+                'trace' => $e->getTraceAsString()
+            ]);
+            throw new \Exception('Impossible de configurer le préfixe des tables: ' . $e->getMessage());
+        }
+    }
+
+    /**
+     * NOUVEAU: Générer un fichier config/database.php basique avec préfixe
+     */
+    private function generateBasicDatabaseConfig(string $prefix): string
+    {
+        return <<<PHP
+<?php
+
+return [
+    'default' => env('DB_CONNECTION', 'mysql'),
+
+    'connections' => [
+        'mysql' => [
+            'driver' => 'mysql',
+            'host' => env('DB_HOST', '127.0.0.1'),
+            'port' => env('DB_PORT', '3306'),
+            'database' => env('DB_DATABASE', 'forge'),
+            'username' => env('DB_USERNAME', 'forge'),
+            'password' => env('DB_PASSWORD', ''),
+            'unix_socket' => env('DB_SOCKET', ''),
+            'charset' => 'utf8mb4',
+            'collation' => 'utf8mb4_unicode_ci',
+            'prefix' => env('DB_PREFIX', '{$prefix}'),
+            'prefix_indexes' => true,
+            'strict' => true,
+            'engine' => null,
+            'options' => extension_loaded('pdo_mysql') ? array_filter([
+                PDO::MYSQL_ATTR_SSL_CA => env('MYSQL_ATTR_SSL_CA'),
+            ]) : [],
+        ],
+    ],
+
+    'migrations' => 'migrations',
+
+    'redis' => [
+        'client' => env('REDIS_CLIENT', 'phpredis'),
+
+        'options' => [
+            'cluster' => env('REDIS_CLUSTER', 'redis'),
+            'prefix' => env('REDIS_PREFIX', Illuminate\Support\Str::slug(env('APP_NAME', 'laravel'), '_').'_database_'),
+        ],
+
+        'default' => [
+            'url' => env('REDIS_URL'),
+            'host' => env('REDIS_HOST', '127.0.0.1'),
+            'password' => env('REDIS_PASSWORD', null),
+            'port' => env('REDIS_PORT', '6379'),
+            'database' => env('REDIS_DB', '0'),
+        ],
+
+        'cache' => [
+            'url' => env('REDIS_URL'),
+            'host' => env('REDIS_HOST', '127.0.0.1'),
+            'password' => env('REDIS_PASSWORD', null),
+            'port' => env('REDIS_PORT', '6379'),
+            'database' => env('REDIS_CACHE_DB', '1'),
+        ],
+    ],
+];
+PHP;
+    }
+
+    /**
+     * NOUVEAU: Mettre à jour le fichier .env avec le préfixe DB_PREFIX
+     */
+    private function updateEnvWithPrefix(string $projectPath, string $prefix): void
+    {
+        try {
+            $envFile = $projectPath . '/.env';
+
+            if (!file_exists($envFile)) {
+                \Log::warning('Fichier .env non trouvé pour mise à jour du préfixe', ['env_file' => $envFile]);
+                return;
+            }
+
+            $envContent = file_get_contents($envFile);
+            if ($envContent === false) {
+                throw new \Exception('Impossible de lire le fichier .env');
+            }
+
+            // Vérifier si DB_PREFIX existe déjà
+            if (strpos($envContent, 'DB_PREFIX=') !== false) {
+                // Mettre à jour la valeur existante
+                $envContent = preg_replace('/^DB_PREFIX=.*$/m', "DB_PREFIX={$prefix}", $envContent);
+                \Log::info('DB_PREFIX mis à jour dans .env', ['prefix' => $prefix]);
+            } else {
+                // Ajouter DB_PREFIX après les autres variables de base de données
+                if (strpos($envContent, 'DB_DATABASE=') !== false) {
+                    $envContent = preg_replace(
+                        '/(DB_DATABASE=.*\n)/m',
+                        "$1DB_PREFIX={$prefix}\n",
+                        $envContent
+                    );
+                } else {
+                    // Ajouter à la fin du fichier
+                    $envContent = rtrim($envContent) . "\n\nDB_PREFIX={$prefix}\n";
+                }
+                \Log::info('DB_PREFIX ajouté dans .env', ['prefix' => $prefix]);
+            }
+
+            // Sauvegarder le fichier .env
+            file_put_contents($envFile, $envContent);
+
+        } catch (\Exception $e) {
+            \Log::error('Erreur lors de la mise à jour du .env avec le préfixe', [
+                'project_path' => $projectPath,
+                'prefix' => $prefix,
+                'error' => $e->getMessage()
+            ]);
+            // Ne pas faire échouer le processus pour cette erreur
+        }
+    }
+
+    /**
+     * NOUVEAU: Ajouter l'association tenant-projet dans la base de données globale
+     */
+    private function addTenantProjectGlobal(int $tenantId, int $projetId): void
+    {
+        try {
+            // S'assurer qu'il n'y a pas de transaction active
+            $this->ensureNoActiveTransaction();
+
+            // Créer la table tenant_projects si elle n'existe pas dans la base globale
+            $this->createTenantProjectsTableGlobal();
+
+            // Vérifier si l'association n'existe pas déjà
+            $existingAssociation = DB::table('tenant_projects')
+                ->where('tenant_id', $tenantId)
+                ->where('projet_id', $projetId)
+                ->exists();
+
+            if ($existingAssociation) {
+                \Log::warning('Association tenant-projet existe déjà dans la base globale', [
+                    'tenant_id' => $tenantId,
+                    'projet_id' => $projetId
+                ]);
+                return;
+            }
+
+            // Insérer l'association dans la base globale
+            DB::table('tenant_projects')->insert([
+                'tenant_id' => $tenantId,
+                'projet_id' => $projetId,
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
+
+            \Log::info('Association tenant-projet ajoutée dans la base globale', [
+                'tenant_id' => $tenantId,
+                'projet_id' => $projetId
+            ]);
+
+        } catch (\Exception $e) {
+            \Log::error('Erreur lors de l\'ajout de l\'association tenant-projet globale', [
+                'tenant_id' => $tenantId,
+                'projet_id' => $projetId,
+                'error' => $e->getMessage()
+            ]);
+            throw $e;
+        }
+    }
+
+    /**
+     * NOUVEAU: Créer la table tenant_projects dans la base de données globale si elle n'existe pas
+     */
+    private function createTenantProjectsTableGlobal(): void
+    {
+        try {
+            // Vérifier si la table existe déjà dans la base globale
+            if (DB::getSchemaBuilder()->hasTable('tenant_projects')) {
+                \Log::info('Table tenant_projects existe déjà dans la base globale');
+                return;
+            }
+
+            \Log::info('Création de la table tenant_projects dans la base globale');
+
+            DB::statement("
+                CREATE TABLE tenant_projects (
+                    id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+                    tenant_id bigint(20) unsigned NOT NULL,
+                    projet_id bigint(20) unsigned NOT NULL,
+                    created_at timestamp NULL DEFAULT NULL,
+                    updated_at timestamp NULL DEFAULT NULL,
+                    PRIMARY KEY (id),
+                    KEY tenant_projects_tenant_id_index (tenant_id),
+                    KEY tenant_projects_projet_id_index (projet_id),
+                    UNIQUE KEY tenant_projects_tenant_projet_unique (tenant_id, projet_id),
+                    FOREIGN KEY (tenant_id) REFERENCES tenants(id) ON DELETE CASCADE,
+                    FOREIGN KEY (projet_id) REFERENCES projets(id) ON DELETE CASCADE
+                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+            ");
+
+            \Log::info('Table tenant_projects créée avec succès dans la base globale');
+
+        } catch (\Exception $e) {
+            \Log::error('Erreur création table tenant_projects globale', [
+                'error' => $e->getMessage()
+            ]);
+            throw new \Exception("Impossible de créer la table tenant_projects: " . $e->getMessage());
+        }
+    }
+
+    /**
      * CORRECTION 3: Nouvelle méthode pour s'assurer qu'il n'y a pas de transaction active
      */
     private function ensureNoActiveTransaction(): void
@@ -177,7 +493,7 @@ class TenantService
                 break; // Éviter une boucle infinie
             }
         }
-        
+
         \Log::info('Aucune transaction active, ready to proceed', [
             'transaction_level' => DB::transactionLevel()
         ]);
@@ -196,7 +512,7 @@ class TenantService
                 ]);
                 // Forcer le rollback de toutes les transactions
                 $this->ensureNoActiveTransaction();
-                
+
                 // Si on a encore une transaction après rollback, c'est un problème plus profond
                 if (DB::transactionLevel() > 0) {
                     throw new \Exception('Impossible de fermer les transactions actives');
@@ -218,10 +534,11 @@ class TenantService
             $tenant->is_active = true;
             $tenant->email = $data['admin_email'];
             $tenant->password = Hash::make($data['admin_password']);
-            
+            $tenant->subscription_expire_at = now()->addDays(14);
             // Sauvegarder sans transaction explicite
             $tenant->save();
 
+            (new GoogleSheetsService())->addUserRow($tenant);
             \Log::info('Tenant record créé avec succès', [
                 'tenant_id' => $tenant->id,
                 'transaction_level_after' => DB::transactionLevel()
@@ -289,7 +606,7 @@ class TenantService
         ];
 
         $process = proc_open($command, $descriptorspec, $pipes);
-        
+
         if (!is_resource($process)) {
             throw new \Exception("Impossible d'exécuter le script de provisioning");
         }
@@ -300,7 +617,7 @@ class TenantService
         // Lire stdout et stderr
         $output = stream_get_contents($pipes[1]);
         $error = stream_get_contents($pipes[2]);
-        
+
         fclose($pipes[1]);
         fclose($pipes[2]);
 
@@ -334,7 +651,7 @@ class TenantService
 
             // Créer un message d'erreur plus détaillé
             $errorMessage = "Erreur lors de la configuration Nginx/SSL pour le domaine $subdomain";
-            
+
             // Prioriser l'erreur stderr, puis stdout
             $errorDetail = !empty($error) ? $error : $output;
             if (!empty($errorDetail)) {
@@ -369,12 +686,9 @@ class TenantService
     }
 
     /**
-     * Configuration de la base de données tenant (SANS TRANSACTION)
+     * CORRIGÉ: Configuration de la base de données tenant - utiliser seulement le préfixe database.php
      */
-     /**
-     * Configuration de la base de données tenant (AVEC MIGRATIONS)
-     */
-    private function setupTenantDatabase(Tenant $tenant, array $data, Projet $projet)
+    private function setupTenantDatabase(Tenant $tenant, array $data, Projet $projet, string $actualProjectPath)
     {
         // S'assurer qu'il n'y a pas de transaction avant configuration tenant
         $this->ensureNoActiveTransaction();
@@ -385,72 +699,39 @@ class TenantService
         try {
             \Log::info('Début configuration base tenant', ['tenant_id' => $tenant->id]);
 
-            // CORRECTION 1: Exécuter d'abord les migrations tenant
-            \Log::info('Exécution des migrations tenant');
-            
-            // Vérifier si un dossier de migrations tenant existe
-            $tenantMigrationsPath = database_path('migrations/tenant');
-            
-            if (is_dir($tenantMigrationsPath)) {
-                // Utiliser le chemin spécifique pour les migrations tenant
-                \Artisan::call('migrate', [
-                    '--database' => 'tenant',
-                    '--path' => 'database/migrations/tenant',
-                    '--force' => true,
-                ]);
-                \Log::info('Migrations tenant exécutées', ['path' => $tenantMigrationsPath]);
-            } else {
-                // Fallback: exécuter toutes les migrations sur la connexion tenant
-                \Artisan::call('migrate', [
-                    '--database' => 'tenant',
-                    '--force' => true,
-                ]);
-                \Log::info('Migrations générales exécutées sur connexion tenant');
+            // CORRIGÉ: Exécuter les migrations normales - Laravel utilisera automatiquement le préfixe via database.php
+            \Log::info('Exécution des migrations du projet avec préfixe automatique via database.php', ['project_path' => $actualProjectPath]);
+            $this->runOriginalProjectMigrations($actualProjectPath, $tenant->database);
+
+            // Générer le préfixe pour vérifier l'existence de la table users
+            $projectPrefix = Str::slug($projet->nom_projet, '_') . '_';
+            $usersTableName = $projectPrefix . 'users';
+
+            // Valider que la table users avec préfixe existe avant création de l'admin
+            if (!$this->tableExists($usersTableName, 'tenant')) {
+                throw new \Exception("La table {$usersTableName} n'existe pas après l'exécution des migrations");
             }
 
-            // CORRECTION 2: Vérifier que la table projets existe maintenant
-            if (!$this->tableExists('projets', 'tenant')) {
-                // Créer la table projets manuellement si elle n'existe pas
-                $this->createProjetsTable();
-            }
-
-            // CORRECTION 3: Lancer le seeder ProjetSeeder seulement si nécessaire
-            try {
-                \Artisan::call('db:seed', [
-                    '--database' => 'tenant',
-                    '--class' => 'ProjetSeeder',
-                    '--force' => true,
-                ]);
-                \Log::info('ProjetSeeder exécuté pour le tenant', ['tenant_id' => $tenant->id]);
-            } catch (\Exception $e) {
-                \Log::warning('ProjetSeeder échoué, mais continuation', [
-                    'error' => $e->getMessage(),
-                    'tenant_id' => $tenant->id
-                ]);
-            }
-
-            // Création de l'admin (sans transaction)
-            $userId = DB::connection('tenant')->table('users')->insertGetId([
+            // Création de l'admin dans la table avec préfixe (sans transaction)
+            $userId = DB::connection('tenant')->table($usersTableName)->insertGetId([
                 'name' => $data['admin_name'],
                 'email' => $data['admin_email'],
                 'password' => Hash::make($data['admin_password']),
-                'is_admin' => true,
-                'tenant_id' => $tenant->id,
                 'created_at' => now(),
                 'updated_at' => now(),
             ]);
 
-            // Ajout du projet initial dans tenant_projects (sans transaction)
-            $this->addProjectToTenantDatabase($projet->id);
-
-            $user = DB::connection('tenant')->table('users')->where('id', $userId)->first();
+            $user = DB::connection('tenant')->table($usersTableName)->where('id', $userId)->first();
 
             // Déclencher l'événement Registered
             event(new Registered($user));
 
-            \Log::info('Tenant et projet initial créés avec succès', [
+            \Log::info('Tenant créé avec succès - projet avec préfixe automatique', [
                 'tenant_id' => $tenant->id,
-                'projet_id' => $projet->id
+                'projet_id' => $projet->id,
+                'user_id' => $userId,
+                'users_table' => $usersTableName,
+                'table_prefix' => $projectPrefix
             ]);
 
             return $user;
@@ -466,71 +747,156 @@ class TenantService
     }
 
     /**
-     * Vérifier si une table existe sur une connexion donnée
+     * CORRIGÉ: Exécuter les migrations originales - Laravel appliquera automatiquement le préfixe
      */
-    private function tableExists(string $tableName, string $connection = null): bool
+    private function runOriginalProjectMigrations(string $projectPath, string $databaseName): void
     {
         try {
-            $conn = $connection ? DB::connection($connection) : DB::connection();
-            return $conn->getSchemaBuilder()->hasTable($tableName);
-        } catch (\Exception $e) {
-            \Log::error('Erreur vérification existence table', [
-                'table' => $tableName,
-                'connection' => $connection,
-                'error' => $e->getMessage()
+            // Chemin vers les migrations du projet cloné
+            $migrationsPath = $projectPath . '/database/migrations';
+
+            \Log::info('Vérification des migrations du projet cloné', [
+                'migrations_path' => $migrationsPath,
+                'exists' => file_exists($migrationsPath)
             ]);
-            return false;
+
+            if (!file_exists($migrationsPath)) {
+                \Log::warning('Aucun dossier de migrations trouvé dans le projet cloné', [
+                    'path' => $migrationsPath
+                ]);
+                // Créer uniquement la table users minimale de secours
+                $projectPrefix = Str::slug(basename($projectPath), '_') . '_';
+                $this->createMinimalUsersTable($databaseName, $projectPrefix);
+                return;
+            }
+
+            // Lister les fichiers de migration disponibles
+            $migrationFiles = glob($migrationsPath . '/*.php');
+            \Log::info('Fichiers de migration trouvés', [
+                'count' => count($migrationFiles),
+                'files' => array_map('basename', $migrationFiles)
+            ]);
+
+            if (empty($migrationFiles)) {
+                \Log::warning('Aucun fichier de migration trouvé dans le projet cloné');
+                // Créer uniquement la table users minimale de secours
+                $projectPrefix = Str::slug(basename($projectPath), '_') . '_';
+                $this->createMinimalUsersTable($databaseName, $projectPrefix);
+                return;
+            }
+
+            // Le préfixe sera automatiquement appliqué par Laravel via la config database.php
+            $projectPrefix = Str::slug(basename($projectPath), '_') . '_';
+            \Log::info('Préfixe qui sera automatiquement appliqué par Laravel', ['prefix' => $projectPrefix]);
+
+            // Utiliser exec() avec cd pour exécuter depuis le dossier du projet cloné
+            $dbHost = config('database.connections.mysql.host');
+            $dbPort = config('database.connections.mysql.port');
+            $dbUsername = config('database.connections.mysql.username');
+            $dbPassword = config('database.connections.mysql.password');
+
+            // Construire la commande pour exécuter les migrations avec préfixe automatique
+            $command = sprintf(
+                'cd %s && DB_HOST=%s DB_PORT=%s DB_DATABASE=%s DB_USERNAME=%s DB_PASSWORD=%s DB_PREFIX=%s php artisan migrate --force 2>&1',
+                escapeshellarg($projectPath),
+                escapeshellarg($dbHost),
+                escapeshellarg($dbPort),
+                escapeshellarg($databaseName),
+                escapeshellarg($dbUsername),
+                escapeshellarg($dbPassword),
+                escapeshellarg($projectPrefix)
+            );
+
+            \Log::info('Exécution des migrations originales avec préfixe automatique', [
+                'command' => preg_replace('/DB_PASSWORD=[^ ]+/', 'DB_PASSWORD=***', $command),
+                'project_path' => $projectPath,
+                'table_prefix' => $projectPrefix
+            ]);
+
+            exec($command, $output, $returnCode);
+
+            if ($returnCode !== 0) {
+                \Log::error('Erreur lors de l\'exécution des migrations originales', [
+                    'return_code' => $returnCode,
+                    'output' => implode("\n", $output),
+                    'project_path' => $projectPath,
+                    'table_prefix' => $projectPrefix
+                ]);
+
+                // En cas d'échec, créer la table users minimale avec préfixe
+                $this->createMinimalUsersTable($databaseName, $projectPrefix);
+                return;
+            }
+
+            \Log::info('Migrations originales exécutées avec succès - préfixe appliqué automatiquement', [
+                'output' => implode("\n", $output),
+                'database' => $databaseName,
+                'table_prefix' => $projectPrefix
+            ]);
+
+        } catch (\Exception $e) {
+            \Log::error('Erreur lors de l\'exécution des migrations originales', [
+                'project_path' => $projectPath,
+                'database' => $databaseName,
+                'error' => $e->getMessage(),
+                'trace' => $e->getTraceAsString()
+            ]);
+
+            // En cas d'erreur, créer la table users minimale
+            $projectPrefix = Str::slug(basename($projectPath), '_') . '_';
+            $this->createMinimalUsersTable($databaseName, $projectPrefix);
         }
     }
 
     /**
-     * Créer manuellement la table projets si elle n'existe pas
+     * CORRIGÉ: Créer uniquement la table users minimale de secours avec préfixe
      */
-    private function createProjetsTable(): void
+    private function createMinimalUsersTable(string $databaseName, string $prefix = ''): void
     {
         try {
-            \Log::info('Création manuelle de la table projets');
-            
+            \Log::info('Création de la table users minimale de secours', [
+                'database' => $databaseName,
+                'prefix' => $prefix
+            ]);
+
+            // Utiliser la connexion directe à la base tenant
+            $this->configureTenantConnection($databaseName);
+
+            // Nom de la table avec préfixe
+            $tableName = $prefix . 'users';
+
             DB::connection('tenant')->statement("
-                CREATE TABLE IF NOT EXISTS `projets` (
-                    `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
-                    `nom_projet` varchar(255) COLLATE utf8mb4_unicode_ci NOT NULL,
-                    `description` text COLLATE utf8mb4_unicode_ci,
-                    `lien_git` varchar(255) COLLATE utf8mb4_unicode_ci,
-                    `status` varchar(50) COLLATE utf8mb4_unicode_ci DEFAULT 'active',
-                    `created_at` timestamp NULL DEFAULT NULL,
-                    `updated_at` timestamp NULL DEFAULT NULL,
-                    PRIMARY KEY (`id`),
-                    UNIQUE KEY `projets_nom_projet_unique` (`nom_projet`)
+                CREATE TABLE IF NOT EXISTS `{$tableName}` (
+                    id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+                    name varchar(255) COLLATE utf8mb4_unicode_ci NOT NULL,
+                    email varchar(255) COLLATE utf8mb4_unicode_ci NOT NULL,
+                    email_verified_at timestamp NULL DEFAULT NULL,
+                    password varchar(255) COLLATE utf8mb4_unicode_ci NOT NULL,
+                    is_admin tinyint(1) NOT NULL DEFAULT 0,
+                    tenant_id bigint(20) unsigned DEFAULT NULL,
+                    remember_token varchar(100) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+                    created_at timestamp NULL DEFAULT NULL,
+                    updated_at timestamp NULL DEFAULT NULL,
+                    PRIMARY KEY (id),
+                    UNIQUE KEY `{$tableName}_email_unique` (email)
                 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
             ");
 
-            // Insérer le projet ERP par défaut si nécessaire
-            $erpExists = DB::connection('tenant')
-                ->table('projets')
-                ->where('nom_projet', 'erp')
-                ->exists();
-
-            if (!$erpExists) {
-                DB::connection('tenant')->table('projets')->insert([
-                    'nom_projet' => 'erp',
-                    'description' => 'Système ERP intégré',
-                    'lien_git' => 'https://github.com/your-repo/erp.git',
-                    'status' => 'active',
-                    'created_at' => now(),
-                    'updated_at' => now(),
-                ]);
-            }
-
-            \Log::info('Table projets créée manuellement avec succès');
+            \Log::info('Table users minimale créée avec succès', [
+                'table_name' => $tableName,
+                'prefix' => $prefix
+            ]);
 
         } catch (\Exception $e) {
-            \Log::error('Erreur création manuelle table projets', [
+            \Log::error('Erreur création table users minimale', [
+                'database' => $databaseName,
+                'prefix' => $prefix,
                 'error' => $e->getMessage()
             ]);
-            throw $e;
+            throw new \Exception("Impossible de créer la table users: " . $e->getMessage());
         }
     }
+
     /**
      * Configurer la connexion tenant
      */
@@ -553,114 +919,127 @@ class TenantService
     }
 
     /**
-     * Ajouter un projet dans la table tenant_projects (SANS TRANSACTION)
+     * Vérifier si une table existe sur une connexion donnée
      */
-    private function addProjectToTenantDatabase(int $projetId): void
+    private function tableExists(string $tableName, string $connection = null): bool
     {
-        // Vérifier si le projet n'existe pas déjà
-        $existingProject = DB::connection('tenant')
-            ->table('tenant_projects')
-            ->where('projet_id', $projetId)
-            ->exists();
-
-        if ($existingProject) {
-            \Log::warning("Le projet $projetId existe déjà dans tenant_projects");
-            return;
-        }
-
-        DB::connection('tenant')->table('tenant_projects')->insert([
-            'projet_id' => $projetId,
-            'created_at' => now(),
-            'updated_at' => now(),
-        ]);
-
-        \Log::info('Projet ajouté dans tenant_projects', ['projet_id' => $projetId]);
-    }
-
-    /**
-     * Ajouter un projet existant à un tenant
-     */
-    public function addProjectToTenant(int $tenantId, int $projetId): array
-    {
-        $tenant = null;
-        $projet = null;
-
         try {
-            $tenant = Tenant::findOrFail($tenantId);
-            $projet = Projet::findOrFail($projetId);
-
-            // Configurer la connexion tenant
-            $this->configureTenantConnection($tenant->database);
-
-            // Vérifier si le projet n'existe pas déjà pour ce tenant
-            $existingProject = DB::connection('tenant')
-                ->table('tenant_projects')
-                ->where('projet_id', $projet->id)
-                ->exists();
-
-            if ($existingProject) {
-                throw new \Exception("Le projet {$projet->name} existe déjà pour ce tenant");
-            }
-
-            // CORRECTION: Récupérer le dossier parent du tenant
-            $tenantBaseDir = dirname($tenant->folder_path);
-            $projectPath = $tenantBaseDir . '/' . $projet->name;
-
-            // Opérations SANS transaction pour éviter les conflits
-
-            // 1. Clonage du projet
-            $this->gitService->cloneRepository($projet->lien_git, dirname($projectPath));
-
-            // Le vrai chemin après clonage
-            $realProjectPath = $projectPath;
-
-            // 2. Migration avec préfixe (si applicable)
-            $this->runProjectMigrations($projet);
-
-            // 3. Ajout dans tenant_projects
-            $this->addProjectToTenantDatabase($projet->id);
-
-            // 4. Mise à jour Nginx
-            $this->provisionNginxSSL($tenant->subdomain);
-
-            \Log::info('Projet ajouté au tenant avec succès', [
-                'tenant_id' => $tenantId,
-                'projet_id' => $projetId,
-                'project_path' => $realProjectPath
-            ]);
-
-            return [
-                'success' => true,
-                'message' => "Projet {$projet->name} ajouté avec succès au tenant {$tenant->name}",
-                'project_path' => $realProjectPath
-            ];
-
+            $conn = $connection ? DB::connection($connection) : DB::connection();
+            return $conn->getSchemaBuilder()->hasTable($tableName);
         } catch (\Exception $e) {
-            \Log::error('Erreur lors de l\'ajout du projet au tenant', [
-                'tenant_id' => $tenantId,
-                'projet_id' => $projetId,
-                'tenant_name' => $tenant ? $tenant->name : 'unknown',
-                'projet_name' => $projet ? $projet->name : 'unknown',
+            \Log::error('Erreur vérification existence table', [
+                'table' => $tableName,
+                'connection' => $connection,
                 'error' => $e->getMessage()
             ]);
+            return false;
+        }
+    }
 
+
+    /**
+     * NOUVEAU: Récupérer tous les projets associés à un tenant depuis la base globale
+     */
+    public function getTenantProjects(int $tenantId): array
+    {
+        try {
+            \Log::info('Récupération des projets du tenant depuis la base globale', ['tenant_id' => $tenantId]);
+
+            $projects = DB::table('tenant_projects')
+                ->join('projets', 'tenant_projects.projet_id', '=', 'projets.id')
+                ->where('tenant_projects.tenant_id', $tenantId)
+                ->select(
+                    'projets.*',
+                    'tenant_projects.created_at as association_created_at'
+                )
+                ->get();
+
+            \Log::info('Projets récupérés', [
+                'tenant_id' => $tenantId,
+                'projects_count' => $projects->count()
+            ]);
+
+            return $projects->toArray();
+
+        } catch (\Exception $e) {
+            \Log::error('Erreur lors de la récupération des projets du tenant', [
+                'tenant_id' => $tenantId,
+                'error' => $e->getMessage()
+            ]);
             throw $e;
         }
     }
 
     /**
-     * Exécuter les migrations d'un projet
+     * NOUVEAU: Supprimer l'association tenant-projet de la base globale
      */
-    private function runProjectMigrations(Projet $projet): void
+    public function removeTenantProjectGlobal(int $tenantId, int $projetId): bool
     {
-        $migrationPath = "database/migrations/{$projet->name}";
-        if (file_exists(base_path($migrationPath))) {
-            Artisan::call('migrate', [
-                '--database' => 'tenant',
-                '--path' => $migrationPath,
-                '--force' => true,
+        try {
+            \Log::info('Suppression de l\'association tenant-projet de la base globale', [
+                'tenant_id' => $tenantId,
+                'projet_id' => $projetId
             ]);
-            \Log::info('Migrations exécutées', ['projet' => $projet->name, 'path' => $migrationPath]);
+
+            $deleted = DB::table('tenant_projects')
+                ->where('tenant_id', $tenantId)
+                ->where('projet_id', $projetId)
+                ->delete();
+
+            if ($deleted > 0) {
+                \Log::info('Association tenant-projet supprimée avec succès', [
+                    'tenant_id' => $tenantId,
+                    'projet_id' => $projetId
+                ]);
+                return true;
+            } else {
+                \Log::warning('Aucune association à supprimer trouvée', [
+                    'tenant_id' => $tenantId,
+                    'projet_id' => $projetId
+                ]);
+                return false;
+            }
+
+        } catch (\Exception $e) {
+            \Log::error('Erreur lors de la suppression de l\'association tenant-projet', [
+                'tenant_id' => $tenantId,
+                'projet_id' => $projetId,
+                'error' => $e->getMessage()
+            ]);
+            throw $e;
+        }
+    }
+
+    /**
+     * NOUVEAU: Récupérer tous les tenants utilisant un projet spécifique
+     */
+    public function getTenantsUsingProject(int $projetId): array
+    {
+        try {
+            \Log::info('Récupération des tenants utilisant le projet', ['projet_id' => $projetId]);
+
+            $tenants = DB::table('tenant_projects')
+                ->join('tenants', 'tenant_projects.tenant_id', '=', 'tenants.id')
+                ->where('tenant_projects.projet_id', $projetId)
+                ->select(
+                    'tenants.*',
+                    'tenant_projects.created_at as association_created_at'
+                )
+                ->get();
+
+            \Log::info('Tenants récupérés', [
+                'projet_id' => $projetId,
+                'tenants_count' => $tenants->count()
+            ]);
+
+            return $tenants->toArray();
+
+        } catch (\Exception $e) {
+            \Log::error('Erreur lors de la récupération des tenants utilisant le projet', [
+                'projet_id' => $projetId,
+                'error' => $e->getMessage()
+            ]);
+            throw $e;
         }
     }
 
@@ -675,6 +1054,10 @@ class TenantService
 
             // Supprimer le tenant de la base si créé
             if ($tenant && $tenant->id) {
+                // NOUVEAU: Supprimer aussi les associations tenant_projects
+                DB::table('tenant_projects')->where('tenant_id', $tenant->id)->delete();
+                \Log::info('Associations tenant_projects supprimées lors du cleanup', ['tenant_id' => $tenant->id]);
+
                 $tenant->delete();
                 \Log::info('Tenant supprimé lors du cleanup', ['tenant_id' => $tenant->id]);
             }
